@@ -12,8 +12,8 @@ export default defineConfig({
   dbCredentials: {
     host: sqlHost || 'localhost',
     ...(port ? { port } : {}),
-    user: process.env['SQL_USER'] || 'postgres',
-    password: process.env['SQL_PASSWORD'] || '',
+    user: process.env['SQL_ADMIN_USER'] || process.env['SQL_USER'] || 'postgres',
+    password: process.env['SQL_ADMIN_PASSWORD'] || process.env['SQL_PASSWORD'] || '',
     database: process.env['SQL_DB_NAME'] || 'postgres',
     ssl: false,
   },

@@ -4,12 +4,16 @@ import React, { useMemo, useState } from 'react';
 import { Compass, HeartHandshake, Sparkles } from 'lucide-react';
 import { useAppContext } from './AppContext.tsx';
 import { AiReadingPanel } from './AiReadingPanel.tsx';
+import { ZodiacEmblemSvg } from './zodiac/ZodiacEmblemSvg.tsx';
+import { CompatibilityGauge } from './zodiac/CompatibilityGauge.tsx';
 import {
   computeZodiacCompatibility,
   getDailyGuidanceForSign,
   getZodiacSignFromBirthDate,
   ZODIAC_PROFILES,
 } from '../engines/zodiac.ts';
+import { ZodiacEmblemSvg } from './zodiac/ZodiacEmblemSvg.tsx';
+import { CompatibilityGauge } from './zodiac/CompatibilityGauge.tsx';
 
 export function ZodiacView() {
   const { lang, activeProfile } = useAppContext();
@@ -48,7 +52,7 @@ export function ZodiacView() {
       `Phẩm chất cốt lõi: ${sign.traitsVi.join(', ')}`,
       `Chủ đề tuần: ${sign.weeklyThemeVi}`,
       `Thông điệp ngày hôm nay: ${guidance.dailyVi}`,
-      `Tương hợp đang so sánh: ${compat.signA.nameVi} × ${compat.signB.nameVi} (${compat.aspectVi} — ${compat.harmonyLevelVi})`,
+      `Tương hợp đang so sánh: ${compat.signA.nameVi} × ${compat.signB.nameVi} (${compat.aspectVi} — ${compat.harmonyLevelVi}, điểm tổng ${compat.overallScore}%)`,
     ].join('\n');
   }, [compat, guidance, sign]);
 
@@ -56,15 +60,19 @@ export function ZodiacView() {
     <div className="space-y-8">
       <header className="pb-6 border-b border-hairline">
         <p className="text-xs uppercase tracking-[0.14em] text-accent font-medium">
-          {lang === 'vi' ? 'Cung Hoàng Đạo · Xem Nhanh Không Cần Giờ Sinh' : 'Sun Sign Zodiac · No Birth Time Required'}
+          {lang === 'vi'
+            ? 'Cung Hoàng Đạo · Xem Nhanh Không Cần Giờ Sinh'
+            : 'Sun Sign Zodiac · No Birth Time Required'}
         </p>
         <h1 className="font-heading text-3xl sm:text-4xl font-semibold text-ink mt-1">
-          {lang === 'vi' ? '12 Cung Hoàng Đạo, Thông Điệp & Tương Hợp' : '12 Zodiac Archetypes, Reflection & Synergy'}
+          {lang === 'vi'
+            ? '12 Cung Hoàng Đạo, Thông Điệp & Chỉ Số Tương Hợp'
+            : '12 Zodiac Archetypes, Reflection & Compatibility'}
         </h1>
         <p className="text-sm text-muted mt-2 max-w-2xl">
           {lang === 'vi'
-            ? `Tự động nhận diện cung Mặt Trời ${profileSign.nameVi} từ ngày sinh hồ sơ, hoặc chọn bất kỳ cung nào để xem thông điệp ngày/tuần và độ tương hợp.`
-            : `Auto-synced to your profile Sun sign (${profileSign.nameEn}), or select any sign below for daily reflections and two-sign compatibility.`}
+            ? `Tự động nhận diện cung Mặt Trời ${profileSign.nameVi} từ ngày sinh hồ sơ, hoặc chọn bất kỳ cung nào để xem thông điệp ngày/tuần và đo lường độ tương hợp.`
+            : `Auto-synced to your profile Sun sign (${profileSign.nameEn}), or select any sign below for daily reflections and multi-axis compatibility.`}
         </p>
       </header>
 
@@ -77,17 +85,26 @@ export function ZodiacView() {
                 key={z.id}
                 type="button"
                 onClick={() => setSelectedId(z.id)}
-                className={`p-3 rounded-lg border text-left transition-colors cursor-pointer ${
+                className={`p-3 rounded-lg border text-left transition-colors cursor-pointer flex flex-col gap-1.5 ${
                   isSelected
                     ? 'border-accent bg-surface-elevated'
                     : 'border-hairline bg-surface hover:border-accent/50'
                 }`}
               >
-                <span className="text-lg text-accent block">{z.symbol}</span>
-                <p className="font-heading text-sm font-semibold text-ink mt-1">
-                  {lang === 'vi' ? z.nameVi : z.nameEn}
-                </p>
-                <p className="text-[11px] font-data tabular-nums text-muted">{z.dateRangeVi}</p>
+                <ZodiacEmblemSvg
+                  signIndex={z.index}
+                  element={z.elementEn}
+                  size={34}
+                  active={isSelected}
+                />
+                <div>
+                  <p className="font-heading text-sm font-semibold text-ink leading-tight">
+                    {lang === 'vi' ? z.nameVi : z.nameEn}
+                  </p>
+                  <p className="text-[11px] font-data tabular-nums text-muted mt-0.5">
+                    {z.dateRangeVi}
+                  </p>
+                </div>
               </button>
             );
           })}
@@ -97,24 +114,36 @@ export function ZodiacView() {
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-7 rounded-lg border border-hairline bg-surface p-6 space-y-5">
           <div className="flex items-start justify-between gap-4 pb-4 border-b border-hairline">
-            <div>
-              <p className="text-xs text-muted">
-                {lang === 'vi' ? sign.elementVi : sign.elementEn} ·{' '}
-                {lang === 'vi' ? sign.modalityVi : sign.modalityEn} ·{' '}
-                {lang === 'vi' ? `Chủ tinh ${sign.rulerVi}` : `Ruled by ${sign.rulerEn}`}
-              </p>
-              <h2 className="font-heading text-3xl font-semibold text-ink mt-1">
-                {sign.symbol} {lang === 'vi' ? sign.nameVi : sign.nameEn}
-              </h2>
+            <div className="flex items-center gap-3.5">
+              <ZodiacEmblemSvg
+                signIndex={sign.index}
+                element={sign.elementEn}
+                size={48}
+                active
+              />
+              <div>
+                <p className="text-xs text-muted">
+                  {lang === 'vi' ? sign.elementVi : sign.elementEn} ·{' '}
+                  {lang === 'vi' ? sign.modalityVi : sign.modalityEn} ·{' '}
+                  {lang === 'vi' ? `Chủ tinh ${sign.rulerVi}` : `Ruled by ${sign.rulerEn}`}
+                </p>
+                <h2 className="font-heading text-3xl font-semibold text-ink mt-0.5">
+                  {lang === 'vi' ? sign.nameVi : sign.nameEn}
+                </h2>
+              </div>
             </div>
-            <span className="text-xs font-data tabular-nums text-accent">{sign.dateRangeVi}</span>
+            <span className="text-xs font-data tabular-nums text-accent shrink-0">
+              {sign.dateRangeVi}
+            </span>
           </div>
 
           <div className="space-y-4">
             <div className="rounded-md bg-bg border border-hairline p-4 space-y-1.5">
               <div className="flex items-center gap-2 text-xs font-medium text-accent">
                 <Sparkles className="w-4 h-4" />
-                <span>{lang === 'vi' ? 'Thông điệp chiêm nghiệm hôm nay' : "Today's Contemplative Focus"}</span>
+                <span>
+                  {lang === 'vi' ? 'Thông điệp chiêm nghiệm hôm nay' : "Today's Contemplative Focus"}
+                </span>
               </div>
               <p className="text-sm text-ink leading-relaxed">
                 {lang === 'vi' ? guidance.dailyVi : guidance.dailyEn}
@@ -154,7 +183,7 @@ export function ZodiacView() {
           </div>
         </div>
 
-        <div className="lg:col-span-5 rounded-lg border border-hairline bg-surface p-6 space-y-5">
+        <div className="lg:col-span-5 rounded-lg border border-hairline bg-surface p-6 space-y-4">
           <div className="flex items-center gap-2">
             <HeartHandshake className="w-5 h-5 text-accent" />
             <h2 className="font-heading text-xl font-semibold text-ink">
@@ -175,7 +204,7 @@ export function ZodiacView() {
               >
                 {ZODIAC_PROFILES.map((z) => (
                   <option key={z.id} value={z.id}>
-                    {z.symbol} {lang === 'vi' ? z.nameVi : z.nameEn}
+                    {lang === 'vi' ? z.nameVi : z.nameEn}
                   </option>
                 ))}
               </select>
@@ -192,14 +221,20 @@ export function ZodiacView() {
               >
                 {ZODIAC_PROFILES.map((z) => (
                   <option key={z.id} value={z.id}>
-                    {z.symbol} {lang === 'vi' ? z.nameVi : z.nameEn}
+                    {lang === 'vi' ? z.nameVi : z.nameEn}
                   </option>
                 ))}
               </select>
             </div>
           </div>
 
-          <div className="rounded-md bg-bg border border-hairline p-4 space-y-3">
+          <CompatibilityGauge
+            overallScore={compat.overallScore}
+            subScores={compat.subScores}
+            lang={lang}
+          />
+
+          <div className="rounded-md bg-bg border border-hairline p-4 space-y-2.5">
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="text-accent font-semibold">
                 {lang === 'vi' ? compat.aspectVi : compat.aspectEn}

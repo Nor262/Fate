@@ -1,538 +1,625 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Download, Eye, EyeOff, Sparkles } from 'lucide-react';
+import { Download, EyeOff, FileCode, Moon } from 'lucide-react';
 import { useAppContext } from './AppContext.tsx';
+import { calculateWesternChart, resolveAngularCollisions, ZODIAC_SIGNS } from '../engines/western.ts';
+import { ASTRO_GLYPHS, getZodiacGlyphKey } from '../utils/astro-glyphs.ts';
+import { buildKerykeionSheetSvg, type KerykeionTheme } from '../utils/kerykeion-sheet-svg.ts';
+import { downloadSvgString, exportSvgStringAsPng } from '../utils/export-png.ts';
+import { AstroGlyph } from './western/AstroGlyph.tsx';
+import { AspectMatrixGrid } from './western/AspectMatrixGrid.tsx';
 import { AiReadingPanel } from './AiReadingPanel.tsx';
-import { calculateWesternChart, ZODIAC_SIGNS } from '../engines/western.ts';
 import type { HouseSystem } from '../engines/types.ts';
-import { exportChartCardAsPng } from '../utils/export-png.ts';
 
-function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
-  const rad = (angleDeg * Math.PI) / 180;
-  return {
-    x: Math.round((cx + r * Math.cos(rad)) * 100) / 100,
-    y: Math.round((cy - r * Math.sin(rad)) * 100) / 100,
-  };
+function polar(cx: number, cy: number, r: number, angleDeg: number) {
+  const rad = ((angleDeg - 180) * Math.PI) / 180;
+  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+}
+
+function describeSectorPath(
+  cx: number,
+  cy: number,
+  rOuter: number,
+  rInner: number,
+  startDeg: number,
+  endDeg: number,
+): string {
+  const p1 = polar(cx, cy, rOuter, startDeg);
+  const p2 = polar(cx, cy, rOuter, endDeg);
+  const p3 = polar(cx, cy, rInner, endDeg);
+  const p4 = polar(cx, cy, rInner, startDeg);
+  return `M ${p1.x.toFixed(2)} ${p1.y.toFixed(2)} A ${rOuter} ${rOuter} 0 0 0 ${p2.x.toFixed(2)} ${p2.y.toFixed(2)} L ${p3.x.toFixed(2)} ${p3.y.toFixed(2)} A ${rInner} ${rInner} 0 0 1 ${p4.x.toFixed(2)} ${p4.y.toFixed(2)} Z`;
+}
+
+const ELEMENT_FILL: Record<'Fire' | 'Earth' | 'Air' | 'Water', string> = {
+  Fire: 'rgba(224, 96, 72, 0.14)',
+  Earth: 'rgba(84, 178, 122, 0.14)',
+  Air: 'rgba(98, 162, 236, 0.14)',
+  Water: 'rgba(154, 126, 236, 0.14)',
+};
+
+const ELEMENT_STROKE: Record<'Fire' | 'Earth' | 'Air' | 'Water', string> = {
+  Fire: '#F0836E',
+  Earth: '#72CD93',
+  Air: '#82B9F6',
+  Water: '#B59FF5',
+};
+
+function InlineSvgGlyph({
+  glyphKey,
+  cx,
+  cy,
+  size,
+  color,
+  strokeWidth = 1.9,
+}: {
+  glyphKey: string;
+  cx: number;
+  cy: number;
+  size: number;
+  color: string;
+  strokeWidth?: number;
+}) {
+  const def = ASTRO_GLYPHS[glyphKey];
+  if (!def) return null;
+  const scale = size / 24;
+  const tx = cx - size / 2;
+  const ty = cy - size / 2;
+  return (
+    <g transform={`translate(${tx.toFixed(2)}, ${ty.toFixed(2)}) scale(${scale.toFixed(4)})`}>
+      {def.paths.map((d, idx) => (
+        <path
+          key={idx}
+          d={d}
+          fill="none"
+          stroke={color}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      ))}
+      {(def.dots ?? []).map((dot, idx) => (
+        <circle key={`d-${idx}`} cx={dot.cx} cy={dot.cy} r={dot.r} fill={color} />
+      ))}
+    </g>
+  );
 }
 
 export function WesternChartView() {
   const { lang, activeProfile } = useAppContext();
+
   const [houseSystem, setHouseSystem] = useState<HouseSystem>('placidus');
-  const [selectedPlanetId, setSelectedPlanetId] = useState<string | null>(null);
-  const [anonymized, setAnonymized] = useState(false);
+  const [exportTheme, setExportTheme] = useState<KerykeionTheme>('classic');
+  const [anonymizeExport, setAnonymizeExport] = useState(false);
+  const [showTransits, setShowTransits] = useState(false);
+  const [highlightPair, setHighlightPair] = useState<[string, string] | null>(null);
 
   const chart = useMemo(
     () => calculateWesternChart(activeProfile, houseSystem),
     [activeProfile, houseSystem],
   );
 
-  const activeCusps =
-    chart.effectiveHouseSystem === 'whole_sign' ? chart.housesWholeSign : chart.housesPlacidus;
+  const cx = 250;
+  const cy = 250;
+  const rOuter = 228;
+  const rZodiacInner = 192;
+  const rHouseInner = 122;
+  const rAspect = 114;
+  const rPlanet = 166;
+  const rDegree = 142;
 
-  const anchorLon = chart.ascendant ?? 0;
-  const lonToSvgAngle = (lon: number) => 180 + (lon - anchorLon);
+  const ascOffset = chart.ascendant ?? 0;
+  const toWheelAngle = (lon: number) => (((ascOffset - lon) % 360) + 360) % 360;
 
-  const selectedPlanet = useMemo(
-    () => chart.planets.find((p) => p.id === selectedPlanetId) ?? chart.planets[0],
-    [chart.planets, selectedPlanetId],
+  const resolvedAngles = useMemo(() => {
+    const raw = chart.planets.map((p) => ({
+      id: p.id,
+      angle: (((ascOffset - p.longitude) % 360) + 360) % 360,
+    }));
+    return resolveAngularCollisions(raw, 13.5);
+  }, [chart.planets, ascOffset]);
+
+  const planetByName = useMemo(
+    () => new Map(chart.planets.map((p) => [p.nameEn, p])),
+    [chart.planets],
   );
 
-  const deterministicSignature = useMemo(() => {
-    return [
-      'western',
-      activeProfile.birthDate,
-      activeProfile.birthTimeKnown ? activeProfile.birthTime : 'unknown',
-      activeProfile.latitude.toFixed(3),
-      activeProfile.longitude.toFixed(3),
-      activeProfile.timezoneOffset,
-      chart.effectiveHouseSystem,
-    ].join('|');
-  }, [activeProfile, chart.effectiveHouseSystem]);
+  const majorAspects = useMemo(
+    () =>
+      chart.aspects.filter((a) =>
+        ['conjunction', 'opposition', 'trine', 'square', 'sextile'].includes(a.type),
+      ),
+    [chart.aspects],
+  );
+
+  const deterministicSignature = `${activeProfile.birthDate}-${activeProfile.birthTime ?? 'unknown'}-${activeProfile.latitude}-${activeProfile.longitude}-${chart.effectiveHouseSystem}`;
 
   const chartSummary = useMemo(() => {
-    const pLines = chart.planets
-      .map((p) => {
-        const h = chart.effectiveHouseSystem === 'whole_sign' ? p.houseWholeSign : p.housePlacidus;
-        return `- ${p.nameVi} (${p.nameEn}): ${p.signVi} ${p.formattedDegree}${p.retrograde ? ' [Nghịch hành R]' : ''}${h ? ` · Nhà ${h}` : ''}`;
-      })
-      .join('\n');
-    const aLines = chart.aspects
-      .slice(0, 12)
-      .map((a) => `- ${a.planetAVi} ${a.nameVi} (${a.angle}°, orb ${a.orb}°) ${a.planetBVi}`)
-      .join('\n');
-
-    return [
-      `Hệ thống Nhà: ${chart.effectiveHouseSystem === 'placidus' ? 'Placidus' : 'Whole Sign'}`,
-      chart.ascendant !== null
-        ? `Cung Mọc (ASC): ${chart.ascendantSignVi} (${(chart.ascendant % 30).toFixed(1)}°) · Thiên Đỉnh (MC): ${chart.midheavenSignVi}`
-        : 'Không rõ giờ sinh: Ẩn Cung Mọc & 12 Nhà.',
-      `Hành tinh:\n${pLines}`,
-      `Góc chiếu nổi bật:\n${aLines || 'Không có góc chiếu chính trong biên độ orb chuẩn.'}`,
-      `Transit hiện tại: ${chart.transits.map((t) => `${t.nameVi} tại ${t.signVi} ${t.formattedDegree}`).join(' | ')}`,
-    ].join('\n');
-  }, [chart]);
+    const bigThree = [
+      `Sun: ${chart.planets[0]?.signEn} ${chart.planets[0]?.formattedDegree}`,
+      `Moon: ${chart.planets[1]?.signEn} ${chart.planets[1]?.formattedDegree}`,
+      chart.ascendantSignEn ? `ASC: ${chart.ascendantSignEn}` : 'ASC: hidden (unknown time)',
+    ].join(' | ');
+    const elemLine = chart.elementsDistribution.map((e) => `${e.key} ${e.percentage}%`).join(', ');
+    const aspLine = majorAspects
+      .slice(0, 8)
+      .map((a) => `${a.planetA} ${a.nameEn} ${a.planetB} (orb ${a.orb}°)`)
+      .join('; ');
+    return `Big Three: ${bigThree}. House System: ${chart.effectiveHouseSystem}. Lunar Phase: ${chart.lunarPhase.nameEn} (${chart.lunarPhase.illuminationPct}%). Elements: ${elemLine}. Top Aspects: ${aspLine}.`;
+  }, [chart, majorAspects]);
 
   const ragEntities = useMemo(() => {
-    const entities = new Set<string>();
+    const set = new Set<string>();
     for (const p of chart.planets.slice(0, 7)) {
-      entities.add(p.nameEn);
-      entities.add(p.nameVi);
-      entities.add(p.signEn);
+      set.add(p.nameEn);
+      set.add(p.signEn);
     }
-    return Array.from(entities);
-  }, [chart.planets]);
+    if (chart.ascendantSignEn) set.add(chart.ascendantSignEn);
+    return Array.from(set);
+  }, [chart]);
 
-  const bodyLongitudeMap = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const p of chart.planets) map.set(p.nameEn, p.longitude);
-    if (chart.ascendant !== null) map.set('Ascendant', chart.ascendant);
-    if (chart.midheaven !== null) map.set('Midheaven', chart.midheaven);
-    return map;
-  }, [chart.ascendant, chart.midheaven, chart.planets]);
-
-  const handleExportPng = () => {
-    exportChartCardAsPng({
-      filename: `minh-kinh-ban-do-sao-${anonymized ? 'an-danh' : activeProfile.birthDate}`,
-      title: lang === 'vi' ? 'Bản Đồ Sao Tây Phương' : 'Western Natal Chart',
-      subtitle: `${activeProfile.name} · ${activeProfile.birthDate} ${activeProfile.birthTime ?? ''} · ${activeProfile.birthPlace}`,
-      anonymized,
-      themeBg: '#0B1021',
-      themeSurface: '#141B34',
-      themeInk: '#EEF2FF',
-      themeMuted: '#9AA6C8',
-      themeAccent: '#E5B95C',
-      rows: [
-        {
-          label: lang === 'vi' ? 'Hệ Nhà' : 'House System',
-          value: chart.effectiveHouseSystem === 'placidus' ? 'Placidus' : 'Whole Sign',
-        },
-        {
-          label: lang === 'vi' ? 'Mặt Trời · Mặt Trăng · Cung Mọc' : 'Big Three',
-          value: `${chart.planets[0]?.signVi} · ${chart.planets[1]?.signVi} · ${chart.ascendantSignVi ?? 'N/A'}`,
-        },
-        {
-          label: lang === 'vi' ? 'Thiên Đỉnh (MC)' : 'Midheaven (MC)',
-          value: chart.midheavenSignVi ?? (lang === 'vi' ? 'Cần giờ sinh' : 'Birth time needed'),
-        },
-        {
-          label: lang === 'vi' ? 'Góc chiếu tiêu biểu' : 'Key Aspects',
-          value: chart.aspects
-            .slice(0, 3)
-            .map((a) => `${a.planetAVi} ${a.symbol} ${a.planetBVi}`)
-            .join(' · '),
-        },
-      ],
-      footerNote:
-        lang === 'vi'
-          ? 'Minh Kính · Động cơ thiên văn astronomy-engine · Luận giải tham khảo'
-          : 'Minh Kính · astronomy-engine Ephemeris · Contemplative Reference',
+  const handleExportPng = async (scale: 2 | 3) => {
+    const sheet = buildKerykeionSheetSvg({
+      chart,
+      lang,
+      theme: exportTheme,
+      anonymized: anonymizeExport,
     });
+    await exportSvgStringAsPng(
+      sheet.svg,
+      `minh-kinh-natal-${exportTheme}-${activeProfile.birthDate}`,
+      sheet.width,
+      sheet.height,
+      scale,
+      sheet.bgColor,
+    );
+  };
+
+  const handleExportSvg = () => {
+    const sheet = buildKerykeionSheetSvg({
+      chart,
+      lang,
+      theme: exportTheme,
+      anonymized: anonymizeExport,
+    });
+    downloadSvgString(sheet.svg, `minh-kinh-natal-${exportTheme}-${activeProfile.birthDate}.svg`);
   };
 
   return (
     <div className="space-y-8">
-      <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-hairline">
-        <div>
-          <p className="text-xs uppercase tracking-[0.14em] text-accent font-medium">
-            {lang === 'vi' ? 'Chiêm Tinh Tây Phương · Biểu Đồ Thiên Văn' : 'Western Astrology · Ephemeris Chart'}
-          </p>
-          <h1 className="font-heading text-3xl sm:text-4xl font-semibold text-ink mt-1">
-            {lang === 'vi' ? 'Bản Đồ Sao Cá Nhân & Transit Hiện Hành' : 'Interactive Natal Wheel & Live Transits'}
-          </h1>
-          <p className="text-sm text-muted mt-2 max-w-2xl">
-            {lang === 'vi'
-              ? 'Tính tọa độ hoàng đạo 10 hành tinh, La Hầu – Kế Đô, Chiron, 12 Nhà và góc chiếu chính xác bằng astronomy-engine.'
-              : 'Computes ecliptic coordinates for 10 planets, Lunar Nodes, Chiron, 12 Houses, and major aspects via astronomy-engine.'}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div
-            role="group"
-            aria-label={lang === 'vi' ? 'Chọn hệ thống Nhà' : 'Select house system'}
-            className="inline-flex rounded-md border border-hairline bg-surface p-0.5 text-xs"
-          >
-            <button
-              type="button"
-              onClick={() => setHouseSystem('placidus')}
-              className={`px-3 py-1.5 rounded font-medium cursor-pointer transition-colors ${
-                houseSystem === 'placidus' ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink'
-              }`}
-            >
-              Placidus
-            </button>
-            <button
-              type="button"
-              onClick={() => setHouseSystem('whole_sign')}
-              className={`px-3 py-1.5 rounded font-medium cursor-pointer transition-colors ${
-                houseSystem === 'whole_sign' ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink'
-              }`}
-            >
-              Whole Sign
-            </button>
+      <header className="space-y-4 pb-6 border-b border-hairline">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <div>
+            <p className="text-xs uppercase tracking-[0.14em] text-accent font-medium">
+              {lang === 'vi'
+                ? 'Chiêm Tinh Học Tây Phương · Vòng Tròn Vector & Bản Xuất Kerykeion'
+                : 'Western Natal Astrology · Pure Vector Wheel & Kerykeion Sheet'}
+            </p>
+            <h1 className="font-heading text-3xl sm:text-4xl font-semibold text-ink mt-1">
+              {lang === 'vi' ? 'Bản Đồ Sao Cá Nhân (Natal Chart)' : 'Personal Natal Chart'}
+            </h1>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setAnonymized((v) => !v)}
-            className="px-3 py-2 text-xs font-medium rounded-md border border-hairline bg-surface hover:bg-surface-elevated inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            {anonymized ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-            <span>{anonymized ? (lang === 'vi' ? 'Ẩn danh' : 'Hidden') : (lang === 'vi' ? 'Ẩn danh' : 'Anonymize')}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <select
+              aria-label={lang === 'vi' ? 'Hệ thống Nhà' : 'House System'}
+              value={houseSystem}
+              onChange={(e) => setHouseSystem(e.target.value as HouseSystem)}
+              className="px-2.5 py-1.5 rounded-md bg-surface border border-hairline text-ink"
+            >
+              <option value="placidus">Placidus</option>
+              <option value="whole_sign">Whole Sign</option>
+            </select>
 
-          <button
-            type="button"
-            onClick={handleExportPng}
-            className="px-3.5 py-2 text-xs font-medium rounded-md bg-accent text-accent-ink hover:opacity-90 inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>{lang === 'vi' ? 'Xuất PNG' : 'Export PNG'}</span>
-          </button>
+            <select
+              aria-label={lang === 'vi' ? 'Chủ đề xuất Kerykeion' : 'Kerykeion Export Theme'}
+              value={exportTheme}
+              onChange={(e) => setExportTheme(e.target.value as KerykeionTheme)}
+              className="px-2.5 py-1.5 rounded-md bg-surface border border-hairline text-ink"
+            >
+              <option value="classic">{lang === 'vi' ? 'Xuất: Cổ điển' : 'Export: Classic'}</option>
+              <option value="dark">{lang === 'vi' ? 'Xuất: Đêm Thiên Văn' : 'Export: Dark'}</option>
+              <option value="bw">{lang === 'vi' ? 'Xuất: Trắng Đen In Ấn' : 'Export: Print B&W'}</option>
+            </select>
+
+            <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-hairline bg-surface cursor-pointer">
+              <input
+                type="checkbox"
+                checked={anonymizeExport}
+                onChange={(e) => setAnonymizeExport(e.target.checked)}
+              />
+              <EyeOff className="w-3.5 h-3.5 text-muted" />
+              <span>{lang === 'vi' ? 'Ẩn danh' : 'Anonymize'}</span>
+            </label>
+
+            <button
+              type="button"
+              onClick={() => handleExportPng(2)}
+              className="px-3 py-1.5 rounded-md bg-accent text-accent-ink hover:opacity-90 font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>PNG 2x</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleExportPng(3)}
+              className="px-3 py-1.5 rounded-md border border-hairline bg-surface hover:border-accent font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>PNG 3x</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleExportSvg}
+              className="px-3 py-1.5 rounded-md border border-hairline bg-surface hover:border-accent inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <FileCode className="w-3.5 h-3.5" />
+              <span>SVG</span>
+            </button>
+          </div>
         </div>
       </header>
 
       {chart.warnings.length > 0 && (
-        <div className="rounded-md border border-accent/60 bg-surface p-4 flex items-start gap-3 text-sm">
-          <AlertTriangle className="w-4 h-4 text-accent shrink-0 mt-0.5" />
-          <div className="space-y-1">
-            {chart.warnings.map((w, i) => (
-              <p key={i}>{lang === 'vi' ? w.vi : w.en}</p>
-            ))}
-          </div>
+        <div className="rounded-md border border-accent/40 bg-surface p-3.5 text-xs text-ink space-y-1">
+          {chart.warnings.map((w, idx) => (
+            <p key={idx}>{lang === 'vi' ? w.vi : w.en}</p>
+          ))}
         </div>
       )}
 
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-6 rounded-lg border border-hairline bg-surface p-4 sm:p-5 flex flex-col items-center">
-          <svg
-            viewBox="0 0 460 460"
-            className="w-full max-w-[440px] h-auto"
-            role="img"
-            aria-label={lang === 'vi' ? 'Biểu đồ tròn Bản đồ sao Tây phương' : 'Interactive Western Natal Chart Wheel'}
-          >
-            <circle cx="230" cy="230" r="214" fill="#0B1021" stroke="#E5B95C" strokeOpacity="0.45" strokeWidth="1.2" />
-            <circle cx="230" cy="230" r="176" fill="none" stroke="#E5B95C" strokeOpacity="0.35" strokeWidth="1" />
-            <circle cx="230" cy="230" r="126" fill="#141B34" stroke="#7DA8FF" strokeOpacity="0.3" strokeWidth="1" />
+      {/* Main Wheel + Positions */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Vector Wheel */}
+        <section className="lg:col-span-7 rounded-xl border border-hairline bg-[#0E152B] p-4 sm:p-6 flex flex-col items-center space-y-4">
+          <div className="w-full flex items-center justify-between text-xs text-[#A9B5CE]">
+            <span className="font-data uppercase tracking-wider">
+              {chart.effectiveHouseSystem === 'placidus' ? 'Placidus' : 'Whole Sign'} · Tropical
+            </span>
+            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={showTransits}
+                onChange={(e) => setShowTransits(e.target.checked)}
+              />
+              <span>{lang === 'vi' ? 'Hiện Vòng Transit Hôm Nay' : 'Overlay Live Transits'}</span>
+            </label>
+          </div>
 
-            {ZODIAC_SIGNS.map((sign, idx) => {
-              const startAngle = lonToSvgAngle(idx * 30);
-              const midAngle = lonToSvgAngle(idx * 30 + 15);
-              const outer = polarToCartesian(230, 230, 214, startAngle);
-              const inner = polarToCartesian(230, 230, 176, startAngle);
-              const labelPos = polarToCartesian(230, 230, 195, midAngle);
+          <svg
+            viewBox="0 0 500 500"
+            className="w-full max-w-[520px] h-auto select-none"
+            role="img"
+            aria-label={lang === 'vi' ? 'Vòng tròn Bản Đồ Sao Tây Phương' : 'Western Natal Chart Wheel'}
+          >
+            <circle cx={cx} cy={cy} r={rOuter + 2} fill="#0E152B" stroke="#2D3B5E" strokeWidth="1.2" />
+
+            {/* 12 Element-tinted Zodiac Sectors + Pure Vector Glyphs */}
+            {ZODIAC_SIGNS.map((sign) => {
+              const startLon = sign.index * 30;
+              const endLon = startLon + 30;
+              const a1 = toWheelAngle(startLon);
+              const a2 = toWheelAngle(endLon);
+              const midA = toWheelAngle(startLon + 15);
+              const gPt = polar(cx, cy, (rOuter + rZodiacInner) / 2, midA);
+
               return (
-                <g key={sign.en}>
-                  <line
-                    x1={inner.x}
-                    y1={inner.y}
-                    x2={outer.x}
-                    y2={outer.y}
-                    stroke="#E5B95C"
-                    strokeOpacity="0.28"
+                <g key={sign.id}>
+                  <path
+                    d={describeSectorPath(cx, cy, rOuter, rZodiacInner, a1, a2)}
+                    fill={ELEMENT_FILL[sign.element]}
+                    stroke="#2B395B"
                     strokeWidth="0.9"
                   />
-                  <text
-                    x={labelPos.x}
-                    y={labelPos.y}
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    fill="#E5B95C"
-                    fontSize="11"
-                    fontWeight="600"
-                    letterSpacing="0.06em"
-                  >
-                    {sign.en.slice(0, 3).toUpperCase()}
-                  </text>
+                  <InlineSvgGlyph
+                    glyphKey={getZodiacGlyphKey(sign.index)}
+                    cx={gPt.x}
+                    cy={gPt.y}
+                    size={16}
+                    color={ELEMENT_STROKE[sign.element]}
+                    strokeWidth={2}
+                  />
                 </g>
               );
             })}
 
-            {activeCusps.length === 12 &&
-              activeCusps.map((cuspLon, idx) => {
-                const angle = lonToSvgAngle(cuspLon);
-                const nextLon = activeCusps[(idx + 1) % 12];
-                const span = (nextLon - cuspLon + 360) % 360;
-                const midAngle = lonToSvgAngle((cuspLon + span / 2) % 360);
-                const outer = polarToCartesian(230, 230, 176, angle);
-                const inner = polarToCartesian(230, 230, 126, angle);
-                const numPos = polarToCartesian(230, 230, 138, midAngle);
-                const isAngular = idx === 0 || idx === 3 || idx === 6 || idx === 9;
-                return (
-                  <g key={`house-${idx}`}>
-                    <line
-                      x1={inner.x}
-                      y1={inner.y}
-                      x2={outer.x}
-                      y2={outer.y}
-                      stroke={isAngular ? '#E5B95C' : '#7DA8FF'}
-                      strokeOpacity={isAngular ? '0.85' : '0.32'}
-                      strokeWidth={isAngular ? '1.6' : '0.9'}
-                    />
-                    <text
-                      x={numPos.x}
-                      y={numPos.y}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      fill="#9AA6C8"
-                      fontSize="10"
-                    >
-                      {idx + 1}
-                    </text>
-                  </g>
-                );
-              })}
-
-            {chart.aspects.slice(0, 22).map((asp, idx) => {
-              const lonA = bodyLongitudeMap.get(asp.planetA);
-              const lonB = bodyLongitudeMap.get(asp.planetB);
-              if (lonA === undefined || lonB === undefined) return null;
-              const posA = polarToCartesian(230, 230, 122, lonToSvgAngle(lonA));
-              const posB = polarToCartesian(230, 230, 122, lonToSvgAngle(lonB));
-              const isFocused =
-                selectedPlanet &&
-                (asp.planetA === selectedPlanet.nameEn || asp.planetB === selectedPlanet.nameEn);
-              const stroke =
-                asp.nature === 'harmonious'
-                  ? '#7DA8FF'
-                  : asp.nature === 'challenging'
-                    ? '#F87171'
-                    : '#E5B95C';
+            {/* 1° & 5° degree ticks */}
+            {Array.from({ length: 72 }, (_, i) => {
+              const deg = i * 5;
+              const a = toWheelAngle(deg);
+              const isSign = deg % 30 === 0;
+              const p1 = polar(cx, cy, rZodiacInner, a);
+              const p2 = polar(cx, cy, rZodiacInner - (isSign ? 8 : 4.5), a);
               return (
                 <line
-                  key={`asp-${idx}`}
-                  x1={posA.x}
-                  y1={posA.y}
-                  x2={posB.x}
-                  y2={posB.y}
-                  stroke={stroke}
-                  strokeOpacity={isFocused ? 0.92 : 0.36}
-                  strokeWidth={isFocused ? 1.7 : 0.95}
-                  strokeDasharray={asp.type === 'sextile' ? '3 3' : undefined}
+                  key={deg}
+                  x1={p1.x}
+                  y1={p1.y}
+                  x2={p2.x}
+                  y2={p2.y}
+                  stroke="#68789B"
+                  strokeWidth={isSign ? 1.1 : 0.6}
+                  opacity={isSign ? 0.8 : 0.5}
                 />
               );
             })}
 
-            {chart.planets.map((p, idx) => {
-              const angle = lonToSvgAngle(p.longitude);
-              const radius = idx % 2 === 0 ? 156 : 164;
-              const pos = polarToCartesian(230, 230, radius, angle);
-              const isSelected = selectedPlanet?.id === p.id;
+            <circle cx={cx} cy={cy} r={rZodiacInner} fill="none" stroke="#36466D" strokeWidth="1.2" />
+            <circle cx={cx} cy={cy} r={rHouseInner} fill="#0B1124" stroke="#36466D" strokeWidth="1" />
+            <circle cx={cx} cy={cy} r={rAspect} fill="none" stroke="#283556" strokeWidth="0.7" strokeDasharray="3 3" />
+
+            {/* 12 House Cusps */}
+            {chart.houseCuspsDetailed.map((cusp, idx) => {
+              const a = toWheelAngle(cusp.longitude);
+              const isAngle = idx === 0 || idx === 3 || idx === 6 || idx === 9;
+              const pOut = polar(cx, cy, rZodiacInner, a);
+              const pIn = polar(cx, cy, rHouseInner, a);
+
+              const nextLon = chart.houseCuspsDetailed[(idx + 1) % 12]?.longitude ?? (cusp.longitude + 30) % 360;
+              const span = ((nextLon - cusp.longitude + 360) % 360) || 30;
+              const midPt = polar(cx, cy, rHouseInner + 11, toWheelAngle(cusp.longitude + span / 2));
+
+              const angleTag = idx === 0 ? 'ASC' : idx === 3 ? 'IC' : idx === 6 ? 'DSC' : idx === 9 ? 'MC' : '';
+              const tagPt = angleTag ? polar(cx, cy, rOuter + 14, a) : null;
+
               return (
-                <g
-                  key={p.id}
-                  onClick={() => setSelectedPlanetId(p.id)}
-                  className="cursor-pointer"
-                >
-                  <circle
-                    cx={pos.x}
-                    cy={pos.y}
-                    r={isSelected ? 12 : 10}
-                    fill={isSelected ? '#E5B95C' : '#1D2748'}
-                    stroke="#E5B95C"
-                    strokeWidth={isSelected ? 1.5 : 0.8}
+                <g key={cusp.house}>
+                  <line
+                    x1={pOut.x}
+                    y1={pOut.y}
+                    x2={pIn.x}
+                    y2={pIn.y}
+                    stroke={isAngle ? '#E4B85E' : '#2D3C60'}
+                    strokeWidth={isAngle ? 1.8 : 0.85}
                   />
                   <text
-                    x={pos.x}
-                    y={pos.y}
+                    x={midPt.x}
+                    y={midPt.y + 3}
                     textAnchor="middle"
-                    dominantBaseline="central"
-                    fill={isSelected ? '#0B1021' : '#EEF2FF'}
-                    fontSize="12"
-                    fontWeight="600"
+                    fontSize="8"
+                    fontFamily="monospace"
+                    fill="#7C8CB0"
                   >
-                    {p.symbol}
+                    {cusp.house}
+                  </text>
+                  {tagPt && (
+                    <text
+                      x={tagPt.x}
+                      y={tagPt.y + 3}
+                      textAnchor="middle"
+                      fontSize="9"
+                      fontWeight="700"
+                      fill="#E4B85E"
+                    >
+                      {angleTag}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+
+            {/* Aspect Chords */}
+            {majorAspects.slice(0, 28).map((asp, idx) => {
+              const pa = planetByName.get(asp.planetA);
+              const pb = planetByName.get(asp.planetB);
+              if (!pa || !pb) return null;
+              const ptA = polar(cx, cy, rAspect, toWheelAngle(pa.longitude));
+              const ptB = polar(cx, cy, rAspect, toWheelAngle(pb.longitude));
+              const isHighlighted =
+                highlightPair &&
+                ((highlightPair[0] === asp.planetA && highlightPair[1] === asp.planetB) ||
+                  (highlightPair[1] === asp.planetA && highlightPair[0] === asp.planetB));
+              const stroke =
+                asp.nature === 'harmonious'
+                  ? '#4DC484'
+                  : asp.nature === 'challenging'
+                    ? '#EE6B64'
+                    : '#E4B85E';
+              return (
+                <line
+                  key={idx}
+                  x1={ptA.x}
+                  y1={ptA.y}
+                  x2={ptB.x}
+                  y2={ptB.y}
+                  stroke={stroke}
+                  strokeWidth={isHighlighted ? 2.4 : 1}
+                  opacity={highlightPair ? (isHighlighted ? 1 : 0.2) : 0.68}
+                  strokeDasharray={asp.type === 'sextile' ? '3 2.5' : undefined}
+                />
+              );
+            })}
+
+            {/* Collision-Resolved Planets with Radial Leaders & Haloed Degrees */}
+            {chart.planets.map((pl) => {
+              const trueAngle = toWheelAngle(pl.longitude);
+              const dispAngle = resolvedAngles[pl.id] ?? trueAngle;
+              const tickStart = polar(cx, cy, rZodiacInner - 1, trueAngle);
+              const tickEnd = polar(cx, cy, rPlanet + 10, dispAngle);
+              const badgePt = polar(cx, cy, rPlanet, dispAngle);
+              const degPt = polar(cx, cy, rDegree, dispAngle);
+              const color = ELEMENT_STROKE[pl.element];
+
+              return (
+                <g key={pl.id}>
+                  <line
+                    x1={tickStart.x}
+                    y1={tickStart.y}
+                    x2={tickEnd.x}
+                    y2={tickEnd.y}
+                    stroke={color}
+                    strokeWidth="0.8"
+                    opacity="0.6"
+                  />
+                  <circle
+                    cx={badgePt.x}
+                    cy={badgePt.y}
+                    r={10}
+                    fill="#0E152B"
+                    stroke={color}
+                    strokeWidth="1.2"
+                  />
+                  <InlineSvgGlyph
+                    glyphKey={pl.id}
+                    cx={badgePt.x}
+                    cy={badgePt.y}
+                    size={12.5}
+                    color={color}
+                    strokeWidth={2}
+                  />
+                  <text
+                    x={degPt.x}
+                    y={degPt.y + 2.5}
+                    textAnchor="middle"
+                    fontFamily="monospace"
+                    fontSize="7.5"
+                    fontWeight="600"
+                    fill="#E9E6DA"
+                    stroke="#0E152B"
+                    strokeWidth="2.6"
+                    paintOrder="stroke"
+                  >
+                    {Math.floor(pl.degreeInSign)}°{pl.retrograde ? 'R' : ''}
                   </text>
                 </g>
               );
             })}
 
-            {chart.ascendant !== null && (
-              <text x="20" y="234" fill="#E5B95C" fontSize="11" fontWeight="600">
-                ASC
-              </text>
-            )}
+            {/* Optional Outer Transit Ring */}
+            {showTransits &&
+              chart.transits.map((tr) => {
+                const pt = polar(cx, cy, rOuter + 12, toWheelAngle(tr.longitude));
+                return (
+                  <g key={`tr-${tr.id}`}>
+                    <circle cx={pt.x} cy={pt.y} r="7.5" fill="#172447" stroke="#74D1B8" strokeWidth="1" />
+                    <InlineSvgGlyph
+                      glyphKey={tr.id}
+                      cx={pt.x}
+                      cy={pt.y}
+                      size={10}
+                      color="#74D1B8"
+                      strokeWidth={2}
+                    />
+                  </g>
+                );
+              })}
           </svg>
+        </section>
 
-          {selectedPlanet && (
-            <div className="w-full mt-4 pt-3 border-t border-hairline flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-medium text-ink">
-                {selectedPlanet.symbol} {lang === 'vi' ? selectedPlanet.nameVi : selectedPlanet.nameEn}
-              </span>
-              <span className="font-data tabular-nums text-accent">
-                {selectedPlanet.signSymbol} {lang === 'vi' ? selectedPlanet.signVi : selectedPlanet.signEn}{' '}
-                {selectedPlanet.formattedDegree}
-                {selectedPlanet.retrograde ? ' · R' : ''}
-              </span>
-              <span className="text-muted">
-                {(() => {
-                  const h =
-                    chart.effectiveHouseSystem === 'whole_sign'
-                      ? selectedPlanet.houseWholeSign
-                      : selectedPlanet.housePlacidus;
-                  return h ? `${lang === 'vi' ? 'Nhà' : 'House'} ${h}` : lang === 'vi' ? 'Chưa rõ Nhà' : 'House N/A';
-                })()}
-              </span>
+        {/* Right Side: Elements %, Qualities %, Lunar Phase & Planetary Table */}
+        <section className="lg:col-span-5 space-y-4">
+          {/* Elements + Qualities + Lunar Phase */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="rounded-lg border border-hairline bg-surface p-4 space-y-2.5">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-accent">
+                {lang === 'vi' ? '4 Nguyên Tố' : 'Elements Balance'}
+              </h2>
+              {chart.elementsDistribution.map((el) => (
+                <div key={el.key} className="space-y-1 text-xs">
+                  <div className="flex justify-between">
+                    <span className="text-ink">{lang === 'vi' ? el.labelVi : el.labelEn}</span>
+                    <span className="font-data tabular-nums text-muted">{el.percentage}%</span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-bg overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-accent"
+                      style={{ width: `${Math.max(4, el.percentage)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
             </div>
-          )}
-        </div>
 
-        <div className="lg:col-span-6 space-y-5">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="rounded-lg border border-hairline bg-surface p-3.5">
-              <p className="text-[11px] text-muted">{lang === 'vi' ? 'Mặt Trời' : 'Sun'}</p>
-              <p className="font-heading text-base font-semibold text-ink mt-0.5">
-                {lang === 'vi' ? chart.planets[0]?.signVi : chart.planets[0]?.signEn}
-              </p>
-              <p className="text-[11px] font-data tabular-nums text-accent">
-                {chart.planets[0]?.formattedDegree}
-              </p>
-            </div>
-            <div className="rounded-lg border border-hairline bg-surface p-3.5">
-              <p className="text-[11px] text-muted">{lang === 'vi' ? 'Mặt Trăng' : 'Moon'}</p>
-              <p className="font-heading text-base font-semibold text-ink mt-0.5">
-                {lang === 'vi' ? chart.planets[1]?.signVi : chart.planets[1]?.signEn}
-              </p>
-              <p className="text-[11px] font-data tabular-nums text-accent">
-                {chart.planets[1]?.formattedDegree}
-              </p>
-            </div>
-            <div className="rounded-lg border border-hairline bg-surface p-3.5">
-              <p className="text-[11px] text-muted">{lang === 'vi' ? 'Cung Mọc (ASC)' : 'Ascendant'}</p>
-              <p className="font-heading text-base font-semibold text-ink mt-0.5">
-                {chart.ascendantSignVi
-                  ? lang === 'vi'
-                    ? chart.ascendantSignVi
-                    : chart.ascendantSignEn
-                  : '—'}
-              </p>
-              <p className="text-[11px] font-data tabular-nums text-accent">
-                {chart.ascendant !== null ? `${(chart.ascendant % 30).toFixed(1)}°` : lang === 'vi' ? 'Cần giờ sinh' : 'Time needed'}
-              </p>
-            </div>
-            <div className="rounded-lg border border-hairline bg-surface p-3.5">
-              <p className="text-[11px] text-muted">{lang === 'vi' ? 'Thiên Đỉnh (MC)' : 'Midheaven'}</p>
-              <p className="font-heading text-base font-semibold text-ink mt-0.5">
-                {chart.midheavenSignVi
-                  ? lang === 'vi'
-                    ? chart.midheavenSignVi
-                    : chart.midheavenSignEn
-                  : '—'}
-              </p>
-              <p className="text-[11px] font-data tabular-nums text-accent">
-                {chart.midheaven !== null ? `${(chart.midheaven % 30).toFixed(1)}°` : '—'}
-              </p>
+            <div className="rounded-lg border border-hairline bg-surface p-4 flex flex-col justify-between space-y-3">
+              <div className="space-y-2.5">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-accent">
+                  {lang === 'vi' ? '3 Phẩm Chất' : 'Qualities Balance'}
+                </h2>
+                {chart.qualitiesDistribution.map((q) => (
+                  <div key={q.key} className="space-y-1 text-xs">
+                    <div className="flex justify-between">
+                      <span className="text-ink">{lang === 'vi' ? q.labelVi : q.labelEn}</span>
+                      <span className="font-data tabular-nums text-muted">{q.percentage}%</span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-bg overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-accent-secondary"
+                        style={{ width: `${Math.max(4, q.percentage)}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="pt-2.5 border-t border-hairline flex items-center gap-2.5 text-xs">
+                <Moon className="w-4 h-4 text-accent shrink-0" />
+                <div>
+                  <p className="font-medium text-ink">
+                    {lang === 'vi' ? chart.lunarPhase.nameVi : chart.lunarPhase.nameEn}
+                  </p>
+                  <p className="text-[11px] text-muted font-data">
+                    {lang === 'vi' ? 'Độ sáng Mặt Trăng:' : 'Illumination:'}{' '}
+                    {chart.lunarPhase.illuminationPct}% ({chart.lunarPhase.angleDeg}°)
+                  </p>
+                </div>
+              </div>
             </div>
           </div>
 
+          {/* Planets Coordinate Table */}
           <div className="rounded-lg border border-hairline bg-surface overflow-hidden">
             <div className="px-4 py-3 border-b border-hairline flex items-center justify-between">
               <h2 className="font-heading text-base font-semibold text-ink">
-                {lang === 'vi' ? 'Tọa độ Hành tinh & Vị trí Nhà' : 'Planetary Coordinates & Houses'}
+                {lang === 'vi' ? 'Tọa Độ Hành Tinh & Điểm Nhạy' : 'Planetary Coordinates'}
               </h2>
-              <span className="text-xs text-muted">
-                {chart.effectiveHouseSystem === 'placidus' ? 'Placidus' : 'Whole Sign'}
-              </span>
+              {chart.ascendantSignVi && (
+                <span className="text-xs font-data text-accent">
+                  ASC {lang === 'vi' ? chart.ascendantSignVi : chart.ascendantSignEn}
+                </span>
+              )}
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead className="border-b border-hairline text-muted">
-                  <tr>
-                    <th className="py-2.5 px-4 font-medium">{lang === 'vi' ? 'Hành tinh' : 'Body'}</th>
-                    <th className="py-2.5 px-3 font-medium">{lang === 'vi' ? 'Hoàng đạo' : 'Sign'}</th>
-                    <th className="py-2.5 px-3 font-medium">{lang === 'vi' ? 'Kinh độ' : 'Degree'}</th>
-                    <th className="py-2.5 px-3 font-medium text-right">{lang === 'vi' ? 'Nhà' : 'House'}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-hairline">
-                  {chart.planets.map((p) => {
-                    const house =
-                      chart.effectiveHouseSystem === 'whole_sign' ? p.houseWholeSign : p.housePlacidus;
-                    return (
-                      <tr
-                        key={p.id}
-                        onClick={() => setSelectedPlanetId(p.id)}
-                        className={`cursor-pointer transition-colors ${
-                          selectedPlanet?.id === p.id ? 'bg-surface-elevated' : 'hover:bg-bg/50'
-                        }`}
-                      >
-                        <td className="py-2 px-4 font-medium text-ink whitespace-nowrap">
-                          {p.symbol} {lang === 'vi' ? p.nameVi : p.nameEn}
-                          {p.retrograde && <span className="ml-1 text-accent">R</span>}
-                        </td>
-                        <td className="py-2 px-3 text-ink whitespace-nowrap">
-                          {p.signSymbol} {lang === 'vi' ? p.signVi : p.signEn}
-                        </td>
-                        <td className="py-2 px-3 font-data tabular-nums text-muted whitespace-nowrap">
-                          {p.formattedDegree}
-                        </td>
-                        <td className="py-2 px-3 font-data tabular-nums text-right text-accent">
-                          {house ?? '—'}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <div className="divide-y divide-hairline text-xs max-h-[380px] overflow-y-auto">
+              {chart.planets.map((pl) => {
+                const house =
+                  chart.effectiveHouseSystem === 'placidus' ? pl.housePlacidus : pl.houseWholeSign;
+                return (
+                  <div key={pl.id} className="px-4 py-2 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <AstroGlyph glyphKey={pl.id} size={15} className="text-accent" />
+                      <span className="font-medium text-ink truncate">
+                        {lang === 'vi' ? pl.nameVi : pl.nameEn}
+                      </span>
+                      {pl.retrograde && (
+                        <span className="text-[10px] font-data px-1 rounded bg-rose-500/15 text-rose-400">
+                          Rx
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0 font-data tabular-nums">
+                      <AstroGlyph glyphKey={getZodiacGlyphKey(pl.signIndex)} size={14} className="text-muted" />
+                      <span className="text-ink">
+                        {pl.formattedDegree} {lang === 'vi' ? pl.signVi : pl.signEn}
+                      </span>
+                      <span className="text-muted w-7 text-right">{house ? `H${house}` : '—'}</span>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </div>
 
-      <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="rounded-lg border border-hairline bg-surface p-5 space-y-3">
-          <h2 className="font-heading text-lg font-semibold text-ink">
-            {lang === 'vi' ? `Góc Chiếu Chính (${chart.aspects.length})` : `Major Aspects (${chart.aspects.length})`}
-          </h2>
-          <div className="divide-y divide-hairline text-xs max-h-72 overflow-y-auto">
-            {chart.aspects.map((asp, idx) => (
-              <div key={idx} className="py-2 flex items-center justify-between gap-2">
-                <span className="text-ink">
-                  <strong>{asp.planetAVi}</strong>{' '}
-                  <span
-                    className={
-                      asp.nature === 'harmonious'
-                        ? 'text-accent-secondary'
-                        : asp.nature === 'challenging'
-                          ? 'text-el-fire'
-                          : 'text-accent'
-                    }
-                  >
-                    {asp.symbol} {lang === 'vi' ? asp.nameVi : asp.nameEn}
-                  </span>{' '}
-                  <strong>{asp.planetBVi}</strong>
-                </span>
-                <span className="font-data tabular-nums text-muted shrink-0">
-                  orb {asp.orb.toFixed(1)}°
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
+      {/* Interactive Aspect Matrix */}
+      <AspectMatrixGrid
+        planets={chart.planets}
+        aspects={chart.aspects}
+        lang={lang}
+        onHighlightPair={(a, b) => setHighlightPair(a && b ? [a, b] : null)}
+      />
 
-        <div className="rounded-lg border border-hairline bg-surface p-5 space-y-3">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-accent" />
-            <h2 className="font-heading text-lg font-semibold text-ink">
-              {lang === 'vi' ? 'Vận Hành Hành Tinh Hiện Tại (Live Transits)' : 'Current Sky (Live Transits)'}
-            </h2>
-          </div>
-          <div className="grid grid-cols-2 gap-2.5 text-xs">
-            {chart.transits.map((t) => (
-              <div key={t.id} className="rounded-md bg-bg border border-hairline p-3 flex items-center justify-between">
-                <span className="font-medium text-ink">
-                  {t.symbol} {lang === 'vi' ? t.nameVi : t.nameEn}
-                </span>
-                <span className="font-data tabular-nums text-muted">
-                  {lang === 'vi' ? t.signVi : t.signEn} {t.formattedDegree}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
+      {/* AI Synthesis Panel */}
       <AiReadingPanel
         system="western"
         school={chart.effectiveHouseSystem}
@@ -540,14 +627,14 @@ export function WesternChartView() {
         chartSummary={chartSummary}
         entities={ragEntities}
         suggestedQuestionsVi={[
-          'Phân tích Bộ Ba Mặt Trời – Mặt Trăng – Cung Mọc và động lực nội tâm',
-          'Các góc chiếu chính nổi bật tạo nên thế mạnh và bài học nào?',
-          'Transit hiện tại đang kích hoạt chủ đề nào trên bản đồ sao của tôi?',
+          'Phân tích bộ ba Big Three (Mặt Trời – Mặt Trăng – Cung Mọc) và sự cân bằng 4 Nguyên tố.',
+          'Các góc chiếu mạnh nhất trên bản đồ sao này nói gì về động lực nội tâm và sự nghiệp?',
+          'Pha Mặt Trăng lúc sinh và các hành tinh nghịch hành (Rx) ảnh hưởng thế nào đến nhịp phát triển?',
         ]}
         suggestedQuestionsEn={[
-          'Interpret my Sun, Moon, and Ascendant core dynamic',
-          'What strengths and tensions stand out in my major aspects?',
-          'Which life themes are activated by current sky transits?',
+          'Analyze my Big Three (Sun, Moon, Ascendant) alongside the four-element balance.',
+          'What do the tightest major aspects reveal about career direction and inner tension?',
+          'How do my natal lunar phase and retrograde planets shape my personal growth rhythm?',
         ]}
       />
     </div>

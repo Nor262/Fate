@@ -22,7 +22,7 @@ export interface ZodiacSignProfile {
 
 export const ZODIAC_PROFILES: ZodiacSignProfile[] = [
   {
-    id: 'aries', index: 0, nameVi: 'Bạch Dương', nameEn: 'Aries', symbol: '♈',
+    id: 'aries', index: 0, nameVi: 'Bạch Dương', nameEn: 'Aries', symbol: 'ARI',
     dateRangeVi: '21/03 – 19/04', dateRangeEn: 'Mar 21 – Apr 19',
     elementVi: 'Lửa', elementEn: 'Fire', modalityVi: 'Tiên phong', modalityEn: 'Cardinal',
     rulerVi: 'Sao Hỏa', rulerEn: 'Mars',
@@ -42,7 +42,7 @@ export const ZODIAC_PROFILES: ZodiacSignProfile[] = [
     weeklyThemeEn: 'Recalibrating personal drive and cultivating steady follow-through after a sprint.',
   },
   {
-    id: 'taurus', index: 1, nameVi: 'Kim Ngưu', nameEn: 'Taurus', symbol: '♉',
+    id: 'taurus', index: 1, nameVi: 'Kim Ngưu', nameEn: 'Taurus', symbol: 'TAU',
     dateRangeVi: '20/04 – 20/05', dateRangeEn: 'Apr 20 – May 20',
     elementVi: 'Đất', elementEn: 'Earth', modalityVi: 'Cố định', modalityEn: 'Fixed',
     rulerVi: 'Sao Kim', rulerEn: 'Venus',
@@ -62,7 +62,7 @@ export const ZODIAC_PROFILES: ZodiacSignProfile[] = [
     weeklyThemeEn: 'Strengthening practical foundations, sustainable habits, and quiet aesthetic balance.',
   },
   {
-    id: 'gemini', index: 2, nameVi: 'Song Tử', nameEn: 'Gemini', symbol: '♊',
+    id: 'gemini', index: 2, nameVi: 'Song Tử', nameEn: 'Gemini', symbol: 'GEM',
     dateRangeVi: '21/05 – 20/06', dateRangeEn: 'May 21 – Jun 20',
     elementVi: 'Khí', elementEn: 'Air', modalityVi: 'Biến đổi', modalityEn: 'Mutable',
     rulerVi: 'Sao Thủy', rulerEn: 'Mercury',
@@ -82,7 +82,7 @@ export const ZODIAC_PROFILES: ZodiacSignProfile[] = [
     weeklyThemeEn: 'Distilling information, clarifying your voice, and linking scattered insights.',
   },
   {
-    id: 'cancer', index: 3, nameVi: 'Cự Giải', nameEn: 'Cancer', symbol: '♋',
+    id: 'cancer', index: 3, nameVi: 'Cự Giải', nameEn: 'Cancer', symbol: 'CAN',
     dateRangeVi: '21/06 – 22/07', dateRangeEn: 'Jun 21 – Jul 22',
     elementVi: 'Nước', elementEn: 'Water', modalityVi: 'Tiên phong', modalityEn: 'Cardinal',
     rulerVi: 'Mặt Trăng', rulerEn: 'Moon',
@@ -102,7 +102,7 @@ export const ZODIAC_PROFILES: ZodiacSignProfile[] = [
     weeklyThemeEn: 'Nurturing emotional grounding and restoring warmth to close bonds.',
   },
   {
-    id: 'leo', index: 4, nameVi: 'Sư Tử', nameEn: 'Leo', symbol: '♌',
+    id: 'leo', index: 4, nameVi: 'Sư Tử', nameEn: 'Leo', symbol: 'LEO',
     dateRangeVi: '23/07 – 22/08', dateRangeEn: 'Jul 23 – Aug 22',
     elementVi: 'Lửa', elementEn: 'Fire', modalityVi: 'Cố định', modalityEn: 'Fixed',
     rulerVi: 'Mặt Trời', rulerEn: 'Sun',
@@ -122,7 +122,7 @@ export const ZODIAC_PROFILES: ZodiacSignProfile[] = [
     weeklyThemeEn: 'Expressing authentic vitality through calm confidence and creative generosity.',
   },
   {
-    id: 'virgo', index: 5, nameVi: 'Xử Nữ', nameEn: 'Virgo', symbol: '♍',
+    id: 'virgo', index: 5, nameVi: 'Xử Nữ', nameEn: 'Virgo', symbol: 'VIR',
     dateRangeVi: '23/08 – 22/09', dateRangeEn: 'Aug 23 – Sep 22',
     elementVi: 'Đất', elementEn: 'Earth', modalityVi: 'Biến đổi', modalityEn: 'Mutable',
     rulerVi: 'Sao Thủy', rulerEn: 'Mercury',
@@ -142,7 +142,7 @@ export const ZODIAC_PROFILES: ZodiacSignProfile[] = [
     weeklyThemeEn: 'Refining daily rhythms, streamlining systems, and releasing unnecessary self-critique.',
   },
   {
-    id: 'libra', index: 6, nameVi: 'Thiên Bình', nameEn: 'Libra', symbol: '♎',
+    id: 'libra', index: 6, nameVi: 'Thiên Bình', nameEn: 'Libra', symbol: 'LIB',
     dateRangeVi: '23/09 – 22/10', dateRangeEn: 'Sep 23 – Oct 22',
     elementVi: 'Khí', elementEn: 'Air', modalityVi: 'Tiên phong', modalityEn: 'Cardinal',
     rulerVi: 'Sao Kim', rulerEn: 'Venus',
@@ -162,7 +162,7 @@ export const ZODIAC_PROFILES: ZodiacSignProfile[] = [
     weeklyThemeEn: 'Restoring reciprocity in partnerships and committing to clear decisions.',
   },
   {
-    id: 'scorpio', index: 7, nameVi: 'Bọ Cạp', nameEn: 'Scorpio', symbol: '♏',
+    id: 'scorpio', index: 7, nameVi: 'Bọ Cạp', nameEn: 'Scorpio', symbol: 'SCO',
     dateRangeVi: '23/10 – 21/11', dateRangeEn: 'Oct 23 – Nov 21',
     elementVi: 'Nước', elementEn: 'Water', modalityVi: 'Cố định', modalityEn: 'Fixed',
     rulerVi: 'Sao Diêm Vương / Sao Hỏa', rulerEn: 'Pluto / Mars',
@@ -182,7 +182,7 @@ export const ZODIAC_PROFILES: ZodiacSignProfile[] = [
     weeklyThemeEn: 'Deep inner renewal, pruning distractions, and investing in what truly endures.',
   },
   {
-    id: 'sagittarius', index: 8, nameVi: 'Nhân Mã', nameEn: 'Sagittarius', symbol: '♐',
+    id: 'sagittarius', index: 8, nameVi: 'Nhân Mã', nameEn: 'Sagittarius', symbol: 'SAG',
     dateRangeVi: '22/11 – 21/12', dateRangeEn: 'Nov 22 – Dec 21',
     elementVi: 'Lửa', elementEn: 'Fire', modalityVi: 'Biến đổi', modalityEn: 'Mutable',
     rulerVi: 'Sao Mộc', rulerEn: 'Jupiter',
@@ -202,7 +202,7 @@ export const ZODIAC_PROFILES: ZodiacSignProfile[] = [
     weeklyThemeEn: 'Expanding intellectual horizons while grounding ideals in real-world follow-through.',
   },
   {
-    id: 'capricorn', index: 9, nameVi: 'Ma Kết', nameEn: 'Capricorn', symbol: '♑',
+    id: 'capricorn', index: 9, nameVi: 'Ma Kết', nameEn: 'Capricorn', symbol: 'CAP',
     dateRangeVi: '22/12 – 19/01', dateRangeEn: 'Dec 22 – Jan 19',
     elementVi: 'Đất', elementEn: 'Earth', modalityVi: 'Tiên phong', modalityEn: 'Cardinal',
     rulerVi: 'Sao Thổ', rulerEn: 'Saturn',
@@ -222,7 +222,7 @@ export const ZODIAC_PROFILES: ZodiacSignProfile[] = [
     weeklyThemeEn: 'Building durable structures while balancing ambition with restorative pacing.',
   },
   {
-    id: 'aquarius', index: 10, nameVi: 'Bảo Bình', nameEn: 'Aquarius', symbol: '♒',
+    id: 'aquarius', index: 10, nameVi: 'Bảo Bình', nameEn: 'Aquarius', symbol: 'AQU',
     dateRangeVi: '20/01 – 18/02', dateRangeEn: 'Jan 20 – Feb 18',
     elementVi: 'Khí', elementEn: 'Air', modalityVi: 'Cố định', modalityEn: 'Fixed',
     rulerVi: 'Sao Thiên Vương / Sao Thổ', rulerEn: 'Uranus / Saturn',
@@ -242,7 +242,7 @@ export const ZODIAC_PROFILES: ZodiacSignProfile[] = [
     weeklyThemeEn: 'Innovating systems thoughtfully while strengthening purposeful community ties.',
   },
   {
-    id: 'pisces', index: 11, nameVi: 'Song Ngư', nameEn: 'Pisces', symbol: '♓',
+    id: 'pisces', index: 11, nameVi: 'Song Ngư', nameEn: 'Pisces', symbol: 'PIS',
     dateRangeVi: '19/02 – 20/03', dateRangeEn: 'Feb 19 – Mar 20',
     elementVi: 'Nước', elementEn: 'Water', modalityVi: 'Biến đổi', modalityEn: 'Mutable',
     rulerVi: 'Sao Hải Vương / Sao Mộc', rulerEn: 'Neptune / Jupiter',
@@ -301,10 +301,49 @@ export interface ZodiacCompatibilityResult {
   aspectEn: string;
   harmonyLevelVi: string;
   harmonyLevelEn: string;
+  overallScore: number;
+  subScores: {
+    love: number;
+    communication: number;
+    values: number;
+    trust: number;
+  };
   summaryVi: string;
   summaryEn: string;
   adviceVi: string;
   adviceEn: string;
+}
+
+function clampScore(n: number): number {
+  return Math.max(40, Math.min(98, Math.round(n)));
+}
+
+function computeSubScores(signA: ZodiacSignProfile, signB: ZodiacSignProfile, diff: number) {
+  const baseByDiff: Record<number, { love: number; comm: number; val: number; trust: number }> = {
+    0: { love: 86, comm: 84, val: 90, trust: 85 },
+    4: { love: 92, comm: 88, val: 91, trust: 90 },
+    2: { love: 84, comm: 90, val: 82, trust: 83 },
+    6: { love: 88, comm: 76, val: 74, trust: 78 },
+    3: { love: 72, comm: 66, val: 68, trust: 71 },
+    1: { love: 68, comm: 70, val: 66, trust: 72 },
+    5: { love: 66, comm: 64, val: 65, trust: 69 },
+  };
+  const base = baseByDiff[diff] ?? baseByDiff[5];
+  const pairOffset = ((signA.index * 3 + signB.index * 5) % 7) - 3; // deterministic -3..+3 subtle nuance
+  const sameElementBonus = signA.elementEn === signB.elementEn ? 3 : 0;
+  const fixedTrustBonus =
+    signA.modalityEn === 'Fixed' && signB.modalityEn === 'Fixed'
+      ? 4
+      : signA.modalityEn === 'Mutable' || signB.modalityEn === 'Mutable'
+        ? 2
+        : 0;
+
+  const love = clampScore(base.love + pairOffset);
+  const communication = clampScore(base.comm - Math.floor(pairOffset / 2) + (signA.elementEn === 'Air' || signB.elementEn === 'Air' ? 4 : 0));
+  const values = clampScore(base.val + sameElementBonus);
+  const trust = clampScore(base.trust + fixedTrustBonus);
+  const overallScore = Math.round((love + communication + values + trust) / 4);
+  return { overallScore, subScores: { love, communication, values, trust } };
 }
 
 export function computeZodiacCompatibility(
@@ -316,11 +355,13 @@ export function computeZodiacCompatibility(
 
   let diff = Math.abs(signA.index - signB.index);
   if (diff > 6) diff = 12 - diff;
+  const scores = computeSubScores(signA, signB, diff);
 
   if (diff === 0) {
     return {
       signA,
       signB,
+      ...scores,
       aspectVi: 'Trùng cung (0° · Đồng nguyên tố)',
       aspectEn: 'Conjunction (0° · Same Sign)',
       harmonyLevelVi: 'Đồng điệu sâu sắc',
@@ -335,6 +376,7 @@ export function computeZodiacCompatibility(
     return {
       signA,
       signB,
+      ...scores,
       aspectVi: 'Tam hợp (120° · Cùng nguyên tố)',
       aspectEn: 'Trine (120° · Same Element)',
       harmonyLevelVi: 'Hòa hợp tự nhiên',
@@ -349,6 +391,7 @@ export function computeZodiacCompatibility(
     return {
       signA,
       signB,
+      ...scores,
       aspectVi: 'Lục hợp (60° · Nguyên tố tương sinh)',
       aspectEn: 'Sextile (60° · Complementary Elements)',
       harmonyLevelVi: 'Tương hỗ sáng tạo',
@@ -363,6 +406,7 @@ export function computeZodiacCompatibility(
     return {
       signA,
       signB,
+      ...scores,
       aspectVi: 'Đối cung (180° · Trục bù trừ)',
       aspectEn: 'Opposition (180° · Mirror Axis)',
       harmonyLevelVi: 'Hút nhau & Bù khuyết',
@@ -377,6 +421,7 @@ export function computeZodiacCompatibility(
     return {
       signA,
       signB,
+      ...scores,
       aspectVi: 'Vuông góc (90° · Ma sát trưởng thành)',
       aspectEn: 'Square (90° · Dynamic Friction)',
       harmonyLevelVi: 'Thử thách thúc đẩy',
@@ -390,6 +435,7 @@ export function computeZodiacCompatibility(
   return {
     signA,
     signB,
+    ...scores,
     aspectVi: diff === 1 ? 'Bán lục hợp (30° · Kế cận)' : 'Ngũ cung (150° · Điều chỉnh tinh tế)',
     aspectEn: diff === 1 ? 'Semi-sextile (30° · Adjacent)' : 'Quincunx (150° · Subtle Adjustment)',
     harmonyLevelVi: 'Cần tinh tế thích nghi',

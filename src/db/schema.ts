@@ -1,4 +1,4 @@
-import { relations } from 'drizzle-orm';
+import { relations, sql } from 'drizzle-orm';
 import {
   boolean,
   doublePrecision,
@@ -9,20 +9,47 @@ import {
   serial,
   text,
   timestamp,
+  uniqueIndex,
   vector,
 } from 'drizzle-orm/pg-core';
 
-export const users = pgTable('users', {
-  id: serial('id').primaryKey(),
-  uid: text('uid').notNull().unique(),
-  email: text('email').notNull(),
-  displayName: text('display_name'),
-  role: text('role').notNull().default('user'),
-  preferredLang: text('preferred_lang').notNull().default('vi'),
-  readingMode: text('reading_mode').notNull().default('psychology'),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+export const users = pgTable(
+  'users',
+  {
+    id: serial('id').primaryKey(),
+    uid: text('uid').notNull().unique(),
+    email: text('email').notNull(),
+    passwordHash: text('password_hash'),
+    displayName: text('display_name'),
+    role: text('role').notNull().default('user'),
+    preferredLang: text('preferred_lang').notNull().default('vi'),
+    readingMode: text('reading_mode').notNull().default('psychology'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('users_email_lower_unique')
+      .on(sql`lower(${table.email})`)
+      .where(sql`${table.email} IS NOT NULL`),
+  ],
+);
+
+export const sessions = pgTable(
+  'sessions',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    tokenHash: text('token_hash').notNull().unique(),
+    expiresAt: timestamp('expires_at').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('sessions_user_idx').on(table.userId),
+    index('sessions_expires_idx').on(table.expiresAt),
+  ],
+);
 
 export const birthProfiles = pgTable(
   'birth_profiles',
@@ -132,9 +159,17 @@ export const chatMessages = pgTable(
 );
 
 export const usersRelations = relations(users, ({ many }) => ({
+  sessions: many(sessions),
   profiles: many(birthProfiles),
   journals: many(tarotJournals),
   messages: many(chatMessages),
+}));
+
+export const sessionsRelations = relations(sessions, ({ one }) => ({
+  owner: one(users, {
+    fields: [sessions.userId],
+    references: [users.id],
+  }),
 }));
 
 export const birthProfilesRelations = relations(birthProfiles, ({ one, many }) => ({

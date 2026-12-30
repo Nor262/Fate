@@ -1,10 +1,12 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Compass, Download, Eye, EyeOff, Sun } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Compass, Download, Eye, EyeOff, Sun } from 'lucide-react';
 import { useAppContext } from './AppContext.tsx';
 import { AiReadingPanel } from './AiReadingPanel.tsx';
+import { FiveElementsCycleSvg } from './bazi/FiveElementsCycleSvg.tsx';
 import { calculateBaZiChart } from '../engines/bazi.ts';
+import { computeAnnualPillarsForLuckPillar } from '../engines/bazi-interactions.ts';
 import type { BaZiPillar, FiveElement, LateZiMode } from '../engines/types.ts';
 import { exportChartCardAsPng } from '../utils/export-png.ts';
 
@@ -28,6 +30,7 @@ export function BaZiView() {
   const { lang, activeProfile, easternVariant } = useAppContext();
   const [lateZiMode, setLateZiMode] = useState<LateZiMode>('next_day');
   const [anonymized, setAnonymized] = useState(false);
+  const [selectedLuckIdx, setSelectedLuckIdx] = useState<number | null>(null);
 
   const chart = useMemo(
     () => calculateBaZiChart(activeProfile, lateZiMode),
@@ -44,6 +47,39 @@ export function BaZiView() {
     [chart.pillars.day, chart.pillars.hour, chart.pillars.month, chart.pillars.year],
   );
 
+  const currentYear = chart.currentAnnualPillar.year;
+  const activeLuckPillar = useMemo(() => {
+    if (selectedLuckIdx !== null) {
+      return chart.luckPillars.find((lp) => lp.index === selectedLuckIdx) ?? chart.luckPillars[0];
+    }
+    const matching = chart.luckPillars.find(
+      (lp) => currentYear >= lp.startYear && currentYear <= lp.startYear + 9,
+    );
+    return matching ?? chart.luckPillars[0];
+  }, [chart.luckPillars, currentYear, selectedLuckIdx]);
+
+  const natalBranches = useMemo(() => {
+    const arr: Array<{ branch: string; pillarVi: string; pillarEn: string }> = [
+      { branch: chart.pillars.year.branch, pillarVi: 'Năm', pillarEn: 'Year' },
+      { branch: chart.pillars.month.branch, pillarVi: 'Tháng', pillarEn: 'Month' },
+      { branch: chart.pillars.day.branch, pillarVi: 'Ngày', pillarEn: 'Day' },
+    ];
+    if (chart.pillars.hour) {
+      arr.push({ branch: chart.pillars.hour.branch, pillarVi: 'Giờ', pillarEn: 'Hour' });
+    }
+    return arr;
+  }, [chart.pillars]);
+
+  const expandedAnnuals = useMemo(() => {
+    if (!activeLuckPillar) return [];
+    return computeAnnualPillarsForLuckPillar(
+      activeLuckPillar.startYear,
+      activeLuckPillar.startAge,
+      chart.dayMaster.stem,
+      natalBranches,
+    );
+  }, [activeLuckPillar, chart.dayMaster.stem, natalBranches]);
+
   const deterministicSignature = useMemo(() => {
     return [
       'bazi',
@@ -56,13 +92,34 @@ export function BaZiView() {
     ].join('|');
   }, [activeProfile, lateZiMode]);
 
+  const defaultLuckIdx = useMemo(() => {
+    const nowYear = chart.currentAnnualPillar.year;
+    const found = chart.luckPillars.findIndex(
+      (lp) => nowYear >= lp.startYear && nowYear <= lp.startYear + 9,
+    );
+    return found >= 0 ? found : 0;
+  }, [chart.currentAnnualPillar.year, chart.luckPillars]);
+
+  const selectedLuckIdx =
+    selectedLuckOverride && selectedLuckOverride.signature === deterministicSignature
+      ? selectedLuckOverride.index
+      : defaultLuckIdx;
+
+  const selectedLuckPillar = chart.luckPillars[selectedLuckIdx] ?? chart.luckPillars[0];
+
+  const expandedAnnuals = useMemo(
+    () =>
+      selectedLuckPillar
+        ? expandLuckPillarAnnuals(selectedLuckPillar, chart.dayMaster.stem, chart.pillars)
+        : [],
+    [selectedLuckPillar, chart.dayMaster.stem, chart.pillars],
+  );
+
   const chartSummary = useMemo(() => {
     const pText = pillarsList
-      .map(({ key, pillar }) => {
+      .map(({ pillar }) => {
         if (!pillar) return `- Trụ Giờ: Chưa rõ giờ sinh (Chế độ Tam Trụ 6 chữ)`;
-        const hidden = pillar.hiddenStems
-          .map((h) => `${h.stem}(${h.tenGodVi})`)
-          .join(', ');
+        const hidden = pillar.hiddenStems.map((h) => `${h.stem}(${h.tenGodVi})`).join(', ');
         return `- ${pillar.labelVi}: ${pillar.stem} ${pillar.branch} (${pillar.tenGodVi}) · Nạp Âm ${pillar.napAmVi} · Tàng Can: ${hidden}`;
       })
       .join('\n');
@@ -136,15 +193,19 @@ export function BaZiView() {
       <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-hairline">
         <div>
           <p className="text-xs uppercase tracking-[0.14em] text-accent font-medium">
-            {lang === 'vi' ? 'Bát Tự Tứ Trụ · Tiết Khí & Giờ Mặt Trời Thực' : 'BaZi Four Pillars · Solar Terms & True Solar Time'}
+            {lang === 'vi'
+              ? 'Bát Tự Tứ Trụ · Tiết Khí & Giờ Mặt Trời Thực'
+              : 'BaZi Four Pillars · Solar Terms & True Solar Time'}
           </p>
           <h1 className="font-heading text-3xl sm:text-4xl font-semibold text-ink mt-1">
-            {lang === 'vi' ? 'Mệnh Bàn Tử Bình & 5 Đại Pháp Dụng Thần' : 'Four Pillars & Five-Method Useful God'}
+            {lang === 'vi'
+              ? 'Mệnh Bàn Tử Bình, Sinh Khắc Ngũ Hành & Đại Vận'
+              : 'Four Pillars, Five-Element Cycle & Luck Pillars'}
           </h1>
           <p className="text-sm text-muted mt-2 max-w-2xl">
             {lang === 'vi'
-              ? 'Xác định Trụ Năm/Tháng theo thời khắc thiên văn 12 Tiết Khí (Lập Xuân) và hiệu chỉnh kinh độ + Phương trình Thời gian (EoT).'
-              : 'Year and Month pillars anchor strictly to astronomical Solar Terms, with longitude and Equation of Time correction for Hour pillar.'}
+              ? 'Xác định Trụ Năm/Tháng theo 12 Tiết Khí, hiệu chỉnh kinh độ + EoT, trực quan hóa vòng Sinh–Khắc Ngũ Hành và mở rộng 10 Lưu Niên kèm Hình–Xung–Hợp–Hại.'
+              : 'Anchors Year/Month pillars to 12 Solar Terms with EoT true solar time, Five-Element Sheng–Ke cycle diagram, and expandable 10-year Annual Pillars with branch interactions.'}
           </p>
         </div>
 
@@ -168,7 +229,15 @@ export function BaZiView() {
             className="px-3 py-2 text-xs font-medium rounded-md border border-hairline bg-surface hover:bg-surface-elevated inline-flex items-center gap-1.5 cursor-pointer"
           >
             {anonymized ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-            <span>{anonymized ? (lang === 'vi' ? 'Đang Ẩn danh' : 'Anonymized') : (lang === 'vi' ? 'Ẩn danh' : 'Anonymize')}</span>
+            <span>
+              {anonymized
+                ? lang === 'vi'
+                  ? 'Đang Ẩn danh'
+                  : 'Anonymized'
+                : lang === 'vi'
+                  ? 'Ẩn danh'
+                  : 'Anonymize'}
+            </span>
           </button>
           <button
             type="button"
@@ -191,7 +260,8 @@ export function BaZiView() {
             {anonymized ? '••:••' : chart.trueSolarTime.trueSolarTimeStr}
           </p>
           <p className="text-xs text-muted font-data tabular-nums">
-            {lang === 'vi' ? 'Dân dụng' : 'Civil'} {anonymized ? '••:••' : chart.trueSolarTime.civilTimeStr} · Lon{' '}
+            {lang === 'vi' ? 'Dân dụng' : 'Civil'}{' '}
+            {anonymized ? '••:••' : chart.trueSolarTime.civilTimeStr} · Lon{' '}
             {chart.trueSolarTime.longitudeOffsetMin >= 0 ? '+' : ''}
             {chart.trueSolarTime.longitudeOffsetMin}m · EoT{' '}
             {chart.trueSolarTime.equationOfTimeMin >= 0 ? '+' : ''}
@@ -224,7 +294,13 @@ export function BaZiView() {
           <p className="text-xs text-muted font-data tabular-nums">
             {chart.dayMaster.strengthScore}/100 ·{' '}
             {lang === 'vi' ? chart.dayMaster.strengthLevelVi : chart.dayMaster.strengthLevelEn} ·{' '}
-            {chart.dayMaster.dacLenh ? (lang === 'vi' ? 'Đắc Lệnh' : 'Seasonally Supported') : (lang === 'vi' ? 'Thất Lệnh' : 'Out of Season')}
+            {chart.dayMaster.dacLenh
+              ? lang === 'vi'
+                ? 'Đắc Lệnh'
+                : 'Seasonally Supported'
+              : lang === 'vi'
+                ? 'Thất Lệnh'
+                : 'Out of Season'}
           </p>
         </div>
       </section>
@@ -287,7 +363,9 @@ export function BaZiView() {
                   <p className="text-[11px] text-muted">
                     {pillar.stemPolarity} {pillar.stemElement}
                   </p>
-                  <p className={`font-heading text-2xl font-semibold pt-2 ${EL_TEXT[pillar.branchElement]}`}>
+                  <p
+                    className={`font-heading text-2xl font-semibold pt-2 ${EL_TEXT[pillar.branchElement]}`}
+                  >
                     {pillar.branch}
                   </p>
                   <p className="text-[11px] text-muted">{pillar.branchElement}</p>
@@ -308,7 +386,8 @@ export function BaZiView() {
                     </div>
                   ))}
                   <p className="pt-2 border-t border-hairline text-[11px] text-muted">
-                    {lang === 'vi' ? 'Nạp Âm:' : 'Na Yin:'} <span className="text-ink">{pillar.napAmVi}</span>
+                    {lang === 'vi' ? 'Nạp Âm:' : 'Na Yin:'}{' '}
+                    <span className="text-ink">{pillar.napAmVi}</span>
                   </p>
                 </div>
               </div>
@@ -317,10 +396,24 @@ export function BaZiView() {
         </div>
       </section>
 
-      <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="rounded-lg border border-hairline bg-surface p-5 space-y-4">
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-4 rounded-lg border border-hairline bg-surface p-5 space-y-3">
           <h2 className="font-heading text-lg font-semibold text-ink">
-            {lang === 'vi' ? 'Cân Bằng Ngũ Hành (Theo Bản Khí & Tàng Can)' : 'Five Elements Distribution'}
+            {lang === 'vi' ? 'Sơ Đồ Sinh – Khắc Ngũ Hành' : 'Five Elements Sheng–Ke Cycle'}
+          </h2>
+          <FiveElementsCycleSvg
+            breakdown={chart.elementsBreakdown}
+            dayMasterElement={chart.dayMaster.element}
+            dungThan={chart.usefulGod.dungThan}
+            hyThan={chart.usefulGod.hyThan}
+            kyThan={chart.usefulGod.kyThan}
+            lang={lang}
+          />
+        </div>
+
+        <div className="lg:col-span-4 rounded-lg border border-hairline bg-surface p-5 space-y-4">
+          <h2 className="font-heading text-lg font-semibold text-ink">
+            {lang === 'vi' ? 'Cân Bằng Ngũ Hành (Bản Khí & Tàng Can)' : 'Five Elements Balance'}
           </h2>
           <div className="space-y-3">
             {chart.elementsBreakdown.map((item) => (
@@ -335,7 +428,7 @@ export function BaZiView() {
                 </div>
                 <div className="h-2.5 w-full rounded-sm bg-bg overflow-hidden border border-hairline">
                   <div
-                    className={`h-full ${EL_BG[item.element]}`}
+                    className={`h-full transition-all duration-500 ${EL_BG[item.element]}`}
                     style={{ width: `${Math.max(4, item.percentage)}%` }}
                   />
                 </div>
@@ -344,19 +437,21 @@ export function BaZiView() {
           </div>
         </div>
 
-        <div className="rounded-lg border border-hairline bg-surface p-5 space-y-4">
+        <div className="lg:col-span-4 rounded-lg border border-hairline bg-surface p-5 space-y-4">
           <div>
             <p className="text-xs text-accent font-medium">
               {lang === 'vi' ? chart.usefulGod.methodVi : chart.usefulGod.methodEn}
             </p>
             <h2 className="font-heading text-lg font-semibold text-ink mt-0.5">
-              {lang === 'vi' ? 'Dụng Thần · Hỷ Thần · Kỵ Thần' : 'Useful · Favorable · Challenging Elements'}
+              {lang === 'vi'
+                ? 'Dụng Thần · Hỷ Thần · Kỵ Thần'
+                : 'Useful · Favorable · Challenging'}
             </h2>
           </div>
 
-          <dl className="grid grid-cols-3 gap-3 text-xs">
+          <dl className="grid grid-cols-3 gap-2.5 text-xs">
             <div className="rounded-md bg-bg border border-hairline p-3">
-              <dt className="text-muted">{lang === 'vi' ? 'Dụng Thần' : 'Useful God'}</dt>
+              <dt className="text-muted">{lang === 'vi' ? 'Dụng Thần' : 'Useful'}</dt>
               <dd className="font-heading text-base font-semibold text-accent mt-1">
                 {chart.usefulGod.dungThan.join(' · ')}
               </dd>
@@ -368,7 +463,7 @@ export function BaZiView() {
               </dd>
             </div>
             <div className="rounded-md bg-bg border border-hairline p-3">
-              <dt className="text-muted">{lang === 'vi' ? 'Kỵ Thần' : 'Excess / Avoid'}</dt>
+              <dt className="text-muted">{lang === 'vi' ? 'Kỵ Thần' : 'Avoid'}</dt>
               <dd className="font-heading text-base font-semibold text-ink mt-1">
                 {chart.usefulGod.kyThan.join(' · ')}
               </dd>
@@ -381,33 +476,120 @@ export function BaZiView() {
         </div>
       </section>
 
-      <section className="rounded-lg border border-hairline bg-surface p-5 space-y-4">
+      <section className="rounded-lg border border-hairline bg-surface p-5 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-heading text-lg font-semibold text-ink">
-            {lang === 'vi' ? 'Đại Vận 10 Năm & Lưu Niên Hiện Hành' : '10-Year Luck Pillars & Annual Pillar'}
-          </h2>
+          <div>
+            <h2 className="font-heading text-lg font-semibold text-ink">
+              {lang === 'vi'
+                ? 'Đại Vận 10 Năm & Khai Triển 10 Lưu Niên (Hình – Xung – Hợp – Hại)'
+                : '10-Year Luck Pillars & Expanded Annual Pillars'}
+            </h2>
+            <p className="text-xs text-muted mt-0.5">
+              {lang === 'vi'
+                ? 'Nhấp vào một Đại Vận bất kỳ để xem 10 năm Lưu Niên tương ứng và tương tác Địa Chi với Mệnh cục gốc.'
+                : 'Click any Luck Pillar to inspect its 10 Annual Pillars and Earthly Branch interactions with your natal pillars.'}
+            </p>
+          </div>
           <span className="text-xs font-data tabular-nums text-accent font-medium">
             {lang === 'vi' ? 'Lưu Niên' : 'Annual'} {chart.currentAnnualPillar.year}:{' '}
-            {chart.currentAnnualPillar.stem} {chart.currentAnnualPillar.branch} ({chart.currentAnnualPillar.tenGodVi})
+            {chart.currentAnnualPillar.stem} {chart.currentAnnualPillar.branch} (
+            {chart.currentAnnualPillar.tenGodVi})
           </span>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
-          {chart.luckPillars.map((lp) => (
-            <div
-              key={lp.index}
-              className="rounded-md border border-hairline bg-bg p-3 text-center space-y-1"
-            >
-              <p className="text-[11px] font-data tabular-nums text-muted">
-                {lp.startAge}–{lp.endAge}t ({lp.startYear})
-              </p>
-              <p className={`font-heading text-lg font-semibold ${EL_TEXT[lp.element]}`}>
-                {lp.stem} {lp.branch}
-              </p>
-              <p className="text-[11px] text-muted">{lp.tenGodVi}</p>
-            </div>
-          ))}
+          {chart.luckPillars.map((lp) => {
+            const isSelected = activeLuckPillar?.index === lp.index;
+            const isCurrent = currentYear >= lp.startYear && currentYear <= lp.startYear + 9;
+            return (
+              <button
+                key={lp.index}
+                type="button"
+                onClick={() => setSelectedLuckIdx(lp.index)}
+                className={`rounded-md border p-3 text-center space-y-1 transition-colors cursor-pointer ${
+                  isSelected
+                    ? 'border-accent bg-surface-elevated ring-1 ring-accent'
+                    : 'border-hairline bg-bg hover:border-accent/60'
+                }`}
+              >
+                <p className="text-[11px] font-data tabular-nums text-muted">
+                  {lp.startAge}–{lp.endAge}t ({lp.startYear})
+                </p>
+                <p className={`font-heading text-lg font-semibold ${EL_TEXT[lp.element]}`}>
+                  {lp.stem} {lp.branch}
+                </p>
+                <p className="text-[11px] text-muted">{lp.tenGodVi}</p>
+                {isCurrent && (
+                  <span className="inline-block text-[10px] font-semibold text-accent">
+                    {lang === 'vi' ? 'Đương vận' : 'Current'}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
+
+        {activeLuckPillar && expandedAnnuals.length > 0 && (
+          <div className="rounded-lg border border-hairline bg-bg p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-ink inline-flex items-center gap-1.5">
+                <ChevronDown className="w-4 h-4 text-accent" />
+                {lang === 'vi'
+                  ? `10 Lưu Niên thuộc Đại Vận ${activeLuckPillar.stem} ${activeLuckPillar.branch} (${activeLuckPillar.startYear}–${activeLuckPillar.startYear + 9})`
+                  : `10 Annual Pillars in Luck Pillar ${activeLuckPillar.stem} ${activeLuckPillar.branch} (${activeLuckPillar.startYear}–${activeLuckPillar.startYear + 9})`}
+              </span>
+              <span className="text-muted">
+                {activeLuckPillar.startAge}–{activeLuckPillar.endAge}{' '}
+                {lang === 'vi' ? 'tuổi' : 'yrs'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+              {expandedAnnuals.map((ann) => {
+                const isNow = ann.year === currentYear;
+                return (
+                  <div
+                    key={ann.year}
+                    className={`rounded-md border p-2.5 space-y-1.5 ${
+                      isNow
+                        ? 'border-accent bg-surface-elevated'
+                        : 'border-hairline bg-surface'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-[11px] font-data tabular-nums text-muted">
+                      <span className={isNow ? 'text-accent font-semibold' : ''}>{ann.year}</span>
+                      <span>{ann.age}t</span>
+                    </div>
+                    <p className={`font-heading text-base font-semibold ${EL_TEXT[ann.element]}`}>
+                      {ann.stem} {ann.branch}
+                    </p>
+                    <p className="text-[11px] text-muted">
+                      {lang === 'vi' ? ann.tenGodVi : ann.tenGodEn}
+                    </p>
+                    {ann.interactions.length > 0 && (
+                      <div className="flex flex-wrap gap-1 pt-1">
+                        {ann.interactions.slice(0, 2).map((badge, idx) => (
+                          <span
+                            key={idx}
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-medium border ${
+                              badge.tone === 'harmonious'
+                                ? 'border-el-wood/50 text-el-wood bg-el-wood/10'
+                                : 'border-el-fire/50 text-el-fire bg-el-fire/10'
+                            }`}
+                          >
+                            {lang === 'vi'
+                              ? `${badge.labelVi} (${badge.targetPillarVi})`
+                              : `${badge.labelEn} (${badge.targetPillarEn})`}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </section>
 
       <AiReadingPanel

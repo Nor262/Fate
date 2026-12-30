@@ -1,8 +1,13 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
-import { auth, authFetch, logOut, signInWithGoogle } from '../lib/firebase.ts';
+import {
+  authFetch,
+  fetchCurrentSession,
+  logoutSession,
+  type SessionUser,
+} from '../lib/auth-client.ts';
+import { AuthModal } from './AuthModal.tsx';
 import {
   DEFAULT_BIRTH_INPUT,
   type BirthInput,
@@ -31,10 +36,10 @@ interface AppContextValue {
   deleteSavedProfile: (id: number) => Promise<void>;
   drawerOpen: boolean;
   setDrawerOpen: (open: boolean) => void;
-  firebaseUser: FirebaseUser | null;
+  currentUser: SessionUser | null;
   userRole: 'guest' | 'user' | 'admin';
   authLoading: boolean;
-  handleSignIn: () => Promise<void>;
+  openAuthModal: (mode?: 'login' | 'register') => void;
   handleSignOut: () => Promise<void>;
   authError: string | null;
 }
@@ -54,10 +59,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [savedProfiles, setSavedProfiles] = useState<SavedProfileRecord[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
+  const [currentUser, setCurrentUser] = useState<SessionUser | null>(null);
   const [userRole, setUserRole] = useState<'guest' | 'user' | 'admin'>('guest');
   const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -99,27 +106,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      setFirebaseUser(user);
-      setAuthLoading(false);
-      if (!user) {
-        setUserRole('guest');
-        setSavedProfiles([]);
-        return;
-      }
-
+    let active = true;
+    (async () => {
       try {
-        const res = await authFetch('/api/me');
-        if (res.ok) {
-          const data = (await res.json()) as { role?: 'guest' | 'user' | 'admin' };
-          setUserRole(data.role ?? 'user');
+        const user = await fetchCurrentSession();
+        if (!active) return;
+        setCurrentUser(user);
+        setUserRole(user ? user.role : 'guest');
+        if (user) {
+          await refreshSavedProfiles();
+        } else {
+          setSavedProfiles([]);
         }
-        await refreshSavedProfiles();
       } catch {
-        setUserRole('user');
+        if (active) {
+          setCurrentUser(null);
+          setUserRole('guest');
+        }
+      } finally {
+        if (active) setAuthLoading(false);
       }
-    });
-    return () => unsubscribe();
+    })();
+    return () => {
+      active = false;
+    };
   }, [refreshSavedProfiles]);
 
   const setLang = useCallback((next: Language) => {
@@ -191,7 +201,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const saveCurrentProfileToDb = useCallback(async () => {
-    if (!firebaseUser) return false;
+    if (!currentUser) return false;
     try {
       const res = await authFetch('/api/profiles', {
         method: 'POST',
@@ -205,31 +215,46 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch {
       return false;
     }
-  }, [activeProfile, firebaseUser, refreshSavedProfiles]);
+  }, [activeProfile, currentUser, refreshSavedProfiles]);
 
   const deleteSavedProfile = useCallback(
     async (id: number) => {
-      if (!firebaseUser) return;
+      if (!currentUser) return;
       const res = await authFetch(`/api/profiles?id=${id}`, { method: 'DELETE' });
       if (res.ok) {
         await refreshSavedProfiles();
       }
     },
-    [firebaseUser, refreshSavedProfiles],
+    [currentUser, refreshSavedProfiles],
   );
 
-  const handleSignIn = useCallback(async () => {
+  const openAuthModal = useCallback((mode: 'login' | 'register' = 'login') => {
     setAuthError(null);
-    try {
-      await signInWithGoogle();
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Unable to sign in.');
-    }
+    setAuthModalMode(mode);
+    setAuthModalOpen(true);
   }, []);
+
+  const handleAuthSuccess = useCallback(
+    async (user: SessionUser) => {
+      // Explicitly preserve activeProfile (guest chart state) across login/register
+      setCurrentUser(user);
+      setUserRole(user.role);
+      setAuthError(null);
+      await refreshSavedProfiles();
+    },
+    [refreshSavedProfiles],
+  );
 
   const handleSignOut = useCallback(async () => {
     setAuthError(null);
-    await logOut();
+    try {
+      await logoutSession();
+      setCurrentUser(null);
+      setUserRole('guest');
+      setSavedProfiles([]);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Unable to sign out.');
+    }
   }, []);
 
   return (
@@ -248,15 +273,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         deleteSavedProfile,
         drawerOpen,
         setDrawerOpen,
-        firebaseUser,
+        currentUser,
         userRole,
         authLoading,
-        handleSignIn,
+        openAuthModal,
         handleSignOut,
         authError,
       }}
     >
       {children}
+      <AuthModal
+        open={authModalOpen}
+        lang={lang}
+        initialMode={authModalMode}
+        onClose={() => setAuthModalOpen(false)}
+        onSuccess={handleAuthSuccess}
+      />
     </AppContext.Provider>
   );
 }

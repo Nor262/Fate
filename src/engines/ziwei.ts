@@ -1,8 +1,12 @@
 import { convertSolarToLunar, EARTHLY_BRANCHES, HEAVENLY_STEMS } from './lunar-utc7.ts';
+import { detectZiWeiPatterns } from './ziwei-patterns.ts';
 import type {
   BirthInput,
   FiveElement,
   ZiWeiChart,
+  ZiWeiChartOptions,
+  ZiWeiMutagen,
+  ZiWeiMutagenEntry,
   ZiWeiPalace,
   ZiWeiSchool,
   ZiWeiSchoolConfig,
@@ -90,7 +94,33 @@ const BRIGHTNESS_MAP: Record<string, Array<'Miếu' | 'Vượng' | 'Đắc' | 'B
   'Phá Quân': ['Miếu', 'Vượng', 'Hãm', 'Hãm', 'Đắc', 'Hãm', 'Miếu', 'Vượng', 'Hãm', 'Hãm', 'Đắc', 'Hãm'],
 };
 
-function getFourMutagens(stemIndex: number, school: ZiWeiSchool): [string, string, string, string] {
+const MUTAGEN_LABELS: [ZiWeiMutagen, ZiWeiMutagen, ZiWeiMutagen, ZiWeiMutagen] = [
+  'Hóa Lộc', 'Hóa Quyền', 'Hóa Khoa', 'Hóa Kỵ',
+];
+
+/**
+ * Ngũ Hổ Độn khởi từ cung Dần (branch index 2):
+ * - Giáp/Kỷ (0,5) -> khởi Bính (2) tại Dần
+ * - Ất/Canh (1,6) -> khởi Mậu (4) tại Dần
+ * - Bính/Tân (2,7) -> khởi Canh (6) tại Dần
+ * - Đinh/Nhâm (3,8) -> khởi Nhâm (8) tại Dần
+ * - Mậu/Quý (4,9) -> khởi Giáp (0) tại Dần
+ * Quy tắc Tử Vi Đẩu Số: Can cung Tý (0) === Can cung Dần (2), Can cung Sửu (1) === Can cung Mão (3).
+ */
+export function computePalaceStemsNguHoDon(yearStemIndex: number): number[] {
+  const normalizedYearStem = ((yearStemIndex % 10) + 10) % 10;
+  const tigerStemStart = [2, 4, 6, 8, 0][normalizedYearStem % 5];
+  const palaceStems: number[] = Array(12).fill(0);
+  for (let b = 2; b < 12; b++) {
+    palaceStems[b] = (tigerStemStart + (b - 2)) % 10;
+  }
+  palaceStems[0] = palaceStems[2];
+  palaceStems[1] = palaceStems[3];
+  return palaceStems;
+}
+
+export function getFourMutagens(stemIndex: number, school: ZiWeiSchool): [string, string, string, string] {
+  const normalized = ((stemIndex % 10) + 10) % 10;
   const base: Record<number, [string, string, string, string]> = {
     0: ['Liêm Trinh', 'Phá Quân', 'Vũ Khúc', 'Thái Dương'],
     1: ['Thiên Cơ', 'Thiên Lương', 'Tử Vi', 'Thái Âm'],
@@ -105,18 +135,18 @@ function getFourMutagens(stemIndex: number, school: ZiWeiSchool): [string, strin
   };
 
   if (school === 'thien_luong') {
-    if (stemIndex === 6) return ['Thái Dương', 'Vũ Khúc', 'Thiên Đồng', 'Thái Âm'];
-    if (stemIndex === 8) return ['Thiên Lương', 'Tử Vi', 'Thiên Phủ', 'Vũ Khúc'];
+    if (normalized === 6) return ['Thái Dương', 'Vũ Khúc', 'Thiên Đồng', 'Thái Âm'];
+    if (normalized === 8) return ['Thiên Lương', 'Tử Vi', 'Thiên Phủ', 'Vũ Khúc'];
   }
   if (school === 'trung_chau') {
-    if (stemIndex === 4) return ['Tham Lang', 'Thái Âm', 'Thái Dương', 'Thiên Cơ'];
-    if (stemIndex === 8) return ['Thiên Lương', 'Tử Vi', 'Thiên Phủ', 'Vũ Khúc'];
+    if (normalized === 4) return ['Tham Lang', 'Thái Âm', 'Thái Dương', 'Thiên Cơ'];
+    if (normalized === 8) return ['Thiên Lương', 'Tử Vi', 'Thiên Phủ', 'Vũ Khúc'];
   }
   if (school === 'bac_phai') {
-    if (stemIndex === 6) return ['Thái Dương', 'Vũ Khúc', 'Thiên Phủ', 'Thiên Đồng'];
-    if (stemIndex === 8) return ['Thiên Lương', 'Tử Vi', 'Tả Phù', 'Vũ Khúc'];
+    if (normalized === 6) return ['Thái Dương', 'Vũ Khúc', 'Thiên Phủ', 'Thiên Đồng'];
+    if (normalized === 8) return ['Thiên Lương', 'Tử Vi', 'Tả Phù', 'Vũ Khúc'];
   }
-  return base[stemIndex];
+  return base[normalized];
 }
 
 const NAP_AM_TABLE: Array<{ vi: string; en: string; element: FiveElement }> = [
@@ -202,6 +232,7 @@ const THAN_CHU_BY_YEAR_BRANCH = [
 export function calculateZiWeiChart(
   input: BirthInput,
   config: ZiWeiSchoolConfig,
+  options?: ZiWeiChartOptions,
 ): ZiWeiChart {
   const [yStr, mStr, dStr] = input.birthDate.split('-');
   const year = Number(yStr) || 1996;
@@ -249,12 +280,7 @@ export function calculateZiWeiChart(
   const lifeBranch = mod12(2 + (effectiveLunarMonth - 1) - lunar.hourBranchIndex);
   const bodyBranch = mod12(2 + (effectiveLunarMonth - 1) + lunar.hourBranchIndex);
 
-  const tigerStemStart = [2, 4, 6, 8, 0][lunar.yearStemIndex % 5];
-  const palaceStems: number[] = Array(12).fill(0);
-  for (let b = 0; b < 12; b++) {
-    const offsetFromTiger = mod12(b - 2);
-    palaceStems[b] = (tigerStemStart + offsetFromTiger) % 10;
-  }
+  const palaceStems = computePalaceStemsNguHoDon(lunar.yearStemIndex);
 
   const menhNapAm = getNapAm(palaceStems[lifeBranch], lifeBranch);
   const birthYearNapAm = getNapAm(lunar.yearStemIndex, lunar.yearBranchIndex);
@@ -360,10 +386,29 @@ export function calculateZiWeiChart(
   ];
   const trietBranches = TRIET_BY_STEM[lunar.yearStemIndex];
 
+  const activeAnnualYear = options?.activeAnnualYear ?? new Date().getFullYear();
+  const annualPalaceBranchIndex = mod12(activeAnnualYear + 8);
+  const annualStemIndex = ((activeAnnualYear - 4) % 10 + 10) % 10;
+
+  const nominalAge = Math.max(1, activeAnnualYear - lunar.lunarYear + 1);
+  let defaultMajorLimitBranch = lifeBranch;
+  for (let b = 0; b < 12; b++) {
+    const stepFromLife = clockwiseMajorLimit ? mod12(b - lifeBranch) : mod12(lifeBranch - b);
+    const start = cuc.num + stepFromLife * 10;
+    const end = start + 9;
+    if (nominalAge >= start && nominalAge <= end) {
+      defaultMajorLimitBranch = b;
+      break;
+    }
+  }
+  const activeMajorLimitBranch =
+    options?.activeMajorLimitBranch !== undefined
+      ? mod12(options.activeMajorLimitBranch)
+      : defaultMajorLimitBranch;
+
   const birthMutagensList = getFourMutagens(lunar.yearStemIndex, config.school);
-  const MUTAGEN_LABELS: Array<'Hóa Lộc' | 'Hóa Quyền' | 'Hóa Khoa' | 'Hóa Kỵ'> = [
-    'Hóa Lộc', 'Hóa Quyền', 'Hóa Khoa', 'Hóa Kỵ',
-  ];
+  const majorLimitMutagensList = getFourMutagens(palaceStems[activeMajorLimitBranch], config.school);
+  const annualMutagensList = getFourMutagens(annualStemIndex, config.school);
 
   const starToBranch = new Map<string, number>();
   for (let b = 0; b < 12; b++) {
@@ -387,14 +432,18 @@ export function calculateZiWeiChart(
         element: 'Thổ' as FiveElement,
         category: 'auxiliary' as const,
       };
-      const mutagenIdx = birthMutagensList.indexOf(starName);
+      const birthIdx = birthMutagensList.indexOf(starName);
+      const majorIdx = majorLimitMutagensList.indexOf(starName);
+      const annualIdx = annualMutagensList.indexOf(starName);
       return {
         nameVi: starName,
         nameEn: meta.nameEn,
         category: meta.category,
         element: meta.element,
         brightness: BRIGHTNESS_MAP[starName]?.[b],
-        mutagen: mutagenIdx >= 0 ? MUTAGEN_LABELS[mutagenIdx] : undefined,
+        mutagen: birthIdx >= 0 ? MUTAGEN_LABELS[birthIdx] : undefined,
+        majorMutagen: majorIdx >= 0 ? MUTAGEN_LABELS[majorIdx] : undefined,
+        annualMutagen: annualIdx >= 0 ? MUTAGEN_LABELS[annualIdx] : undefined,
       };
     });
 
@@ -411,9 +460,12 @@ export function calculateZiWeiChart(
       };
     });
 
+    const selfMutagenEntry = flyingMutagens.find((f) => f.isSelfMutagen);
+
     palaces.push({
       branchIndex: b,
       branchName: EARTHLY_BRANCHES[b],
+      stemIndex: palaceStems[b],
       stemName: HEAVENLY_STEMS[palaceStems[b]],
       palaceNameVi: PALACE_NAMES_VI[pIdx],
       palaceNameEn: PALACE_NAMES_EN[pIdx],
@@ -425,6 +477,7 @@ export function calculateZiWeiChart(
       majorLimitStart,
       majorLimitEnd,
       stars: starEntries,
+      selfMutagenType: selfMutagenEntry?.mutagen,
       flyingMutagens,
       sanFangSiZheng: [b, mod12(b + 6), mod12(b + 4), mod12(b + 8)],
       gridRow: BRANCH_GRID_POS[b].row,
@@ -432,18 +485,23 @@ export function calculateZiWeiChart(
     });
   }
 
-  const birthYearMutagens = birthMutagensList.map((starName, idx) => {
-    const b = starToBranch.get(starName) ?? lifeBranch;
-    const pIdx = palaceNameIdxByBranch(b);
-    return {
-      mutagen: MUTAGEN_LABELS[idx],
-      starName,
-      palaceNameVi: PALACE_NAMES_VI[pIdx],
-    };
-  });
+  const mapMutagenEntries = (list: [string, string, string, string]): ZiWeiMutagenEntry[] =>
+    list.map((starName, idx) => {
+      const b = starToBranch.get(starName) ?? lifeBranch;
+      const pIdx = palaceNameIdxByBranch(b);
+      return {
+        mutagen: MUTAGEN_LABELS[idx],
+        starName,
+        branchIndex: b,
+        palaceNameVi: PALACE_NAMES_VI[pIdx],
+        palaceNameEn: PALACE_NAMES_EN[pIdx],
+      };
+    });
 
-  const currentYear = new Date().getFullYear();
-  const annualPalaceBranchIndex = ((currentYear + 8) % 12 + 12) % 12;
+  const birthYearMutagens = mapMutagenEntries(birthMutagensList);
+  const majorLimitMutagens = mapMutagenEntries(majorLimitMutagensList);
+  const annualMutagens = mapMutagenEntries(annualMutagensList);
+  const patterns = detectZiWeiPatterns(palaces, lifeBranch);
 
   return {
     input,
@@ -472,6 +530,11 @@ export function calculateZiWeiChart(
     yinYangDirectionVi,
     yinYangDirectionEn,
     birthYearMutagens,
+    majorLimitMutagens,
+    annualMutagens,
+    activeMajorLimitBranch,
+    activeAnnualYear,
+    patterns,
     palaces,
     annualPalaceBranchIndex,
     warnings,

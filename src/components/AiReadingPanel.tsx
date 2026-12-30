@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import Markdown from 'react-markdown';
 import { BookMarked, Loader2, RefreshCw, Send, ShieldAlert, Sparkles } from 'lucide-react';
 import { useAppContext } from './AppContext.tsx';
-import { authFetch } from '../lib/firebase.ts';
+import { authFetch } from '../lib/auth-client.ts';
 import type { SystemKey } from '../engines/types.ts';
 
 interface CitationItem {

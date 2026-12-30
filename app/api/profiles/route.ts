@@ -3,7 +3,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../../src/db/index.ts';
 import { birthProfiles } from '../../../src/db/schema.ts';
-import { requireAuthenticatedUser } from '../../../src/lib/auth-server.ts';
+import { requireAuthenticatedUser, verifySameOriginMutation } from '../../../src/lib/auth-server.ts';
 
 const ProfileSchema = z.object({
   name: z.string().trim().min(1).max(100),
@@ -38,6 +38,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  if (!verifySameOriginMutation(req)) {
+    return Response.json({ error: 'Invalid request origin.' }, { status: 403 });
+  }
   const user = await requireAuthenticatedUser(req);
   if (!user) {
     return Response.json({ error: 'Authentication required.' }, { status: 401 });
@@ -88,6 +91,9 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  if (!verifySameOriginMutation(req)) {
+    return Response.json({ error: 'Invalid request origin.' }, { status: 403 });
+  }
   const user = await requireAuthenticatedUser(req);
   if (!user) {
     return Response.json({ error: 'Authentication required.' }, { status: 401 });

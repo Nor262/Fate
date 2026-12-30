@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { BookOpen, Plus, Trash2 } from 'lucide-react';
 import { useAppContext } from './AppContext.tsx';
-import { authFetch } from '../lib/firebase.ts';
+import { authFetch } from '../lib/auth-client.ts';
 
 interface JournalEntry {
   id: number;
@@ -28,7 +28,7 @@ const SYSTEM_LABELS: Record<JournalEntry['system'], { vi: string; en: string }> 
 };
 
 export function JournalView() {
-  const { lang, firebaseUser, handleSignIn } = useAppContext();
+  const { lang, currentUser, openAuthModal } = useAppContext();
 
   const [entries, setEntries] = useState<JournalEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -39,7 +39,7 @@ export function JournalView() {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   const loadEntries = useCallback(async () => {
-    if (firebaseUser) {
+    if (currentUser) {
       try {
         const res = await authFetch('/api/journals');
         if (res.ok) {
@@ -61,12 +61,12 @@ export function JournalView() {
       setEntries([]);
     }
     setLoading(false);
-  }, [firebaseUser]);
+  }, [currentUser]);
 
   useEffect(() => {
     let active = true;
     (async () => {
-      if (firebaseUser) {
+      if (currentUser) {
         try {
           const res = await authFetch('/api/journals');
           if (res.ok) {
@@ -96,7 +96,7 @@ export function JournalView() {
     return () => {
       active = false;
     };
-  }, [firebaseUser]);
+  }, [currentUser]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -111,7 +111,7 @@ export function JournalView() {
       tags: [system],
     };
 
-    if (firebaseUser) {
+    if (currentUser) {
       const res = await authFetch('/api/journals', {
         method: 'POST',
         body: JSON.stringify(payload),
@@ -143,13 +143,13 @@ export function JournalView() {
     setReflection('');
     setStatusMsg(
       lang === 'vi'
-        ? 'Đã lưu vào trình duyệt (đăng nhập Google để đồng bộ PostgreSQL).'
-        : 'Saved locally (sign in with Google to sync to PostgreSQL).',
+        ? 'Đã lưu vào trình duyệt (đăng nhập tài khoản nội bộ để đồng bộ PostgreSQL).'
+        : 'Saved locally (sign in locally to sync to PostgreSQL).',
     );
   };
 
   const handleDelete = async (id: number) => {
-    if (firebaseUser) {
+    if (currentUser) {
       const res = await authFetch(`/api/journals?id=${id}`, { method: 'DELETE' });
       if (res.ok) {
         await loadEntries();
@@ -177,20 +177,20 @@ export function JournalView() {
             {lang === 'vi' ? 'Lưu Trữ Trải Bài & Ghi Chép Cá Nhân' : 'Personal Spread Archive & Reflections'}
           </h1>
           <p className="text-sm text-muted mt-2 max-w-2xl">
-            {firebaseUser
+            {currentUser
               ? lang === 'vi'
                 ? 'Đang đồng bộ trực tiếp với cơ sở dữ liệu PostgreSQL cá nhân của bạn.'
                 : 'Synced directly with your private PostgreSQL journal.'
               : lang === 'vi'
-                ? 'Chế độ Khách lưu tạm trên thiết bị hiện tại. Đăng nhập Google để lưu lâu dài trên PostgreSQL.'
-                : 'Guest mode stores notes locally. Sign in with Google to sync across devices in PostgreSQL.'}
+                ? 'Chế độ Khách lưu tạm trên thiết bị hiện tại. Đăng nhập tài khoản nội bộ để lưu lâu dài trên PostgreSQL.'
+                : 'Guest mode stores notes locally. Sign in with a local account to sync across devices in PostgreSQL.'}
           </p>
         </div>
 
-        {!firebaseUser && (
+        {!currentUser && (
           <button
             type="button"
-            onClick={handleSignIn}
+            onClick={openAuthModal}
             className="px-4 py-2 text-xs font-medium rounded-md bg-accent text-accent-ink hover:opacity-90 cursor-pointer shrink-0"
           >
             {lang === 'vi' ? 'Đăng nhập để đồng bộ DB' : 'Sign in to Sync DB'}

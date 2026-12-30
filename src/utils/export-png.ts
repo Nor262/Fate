@@ -76,3 +76,53 @@ export function exportChartCardAsPng(options: {
   link.href = canvas.toDataURL('image/png');
   link.click();
 }
+
+export function downloadSvgString(svgMarkup: string, filename: string): void {
+  const blob = new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.download = filename.endsWith('.svg') ? filename : `${filename}.svg`;
+  link.href = url;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function exportSvgStringAsPng(
+  svgMarkup: string,
+  filename: string,
+  width: number,
+  height: number,
+  scale = 2,
+  bgColor = '#FFFFFF',
+): Promise<void> {
+  const svgBlob = new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(svgBlob);
+
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = (err) => reject(err);
+      image.src = url;
+    });
+
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.fillStyle = bgColor;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.scale(scale, scale);
+    ctx.drawImage(img, 0, 0, width, height);
+
+    const pngUrl = canvas.toDataURL('image/png');
+    const link = document.createElement('a');
+    link.download = filename.endsWith('.png') ? filename : `${filename}.png`;
+    link.href = pngUrl;
+    link.click();
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}

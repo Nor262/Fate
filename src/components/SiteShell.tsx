@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAppContext } from './AppContext.tsx';
+import { AuthModal } from './AuthModal.tsx';
 import { CITY_PRESETS, type BirthInput } from '../engines/types.ts';
 
 export function SiteShell({
@@ -42,9 +43,9 @@ export function SiteShell({
     deleteSavedProfile,
     drawerOpen,
     setDrawerOpen,
-    firebaseUser,
+    currentUser,
     userRole,
-    handleSignIn,
+    openAuthModal,
     handleSignOut,
     authError,
   } = useAppContext();
@@ -95,20 +96,21 @@ export function SiteShell({
   };
 
   const handleSaveToCloud = async () => {
-    setActiveProfile({
+    const normalized: BirthInput = {
       ...draft,
       name: draft.name.trim() || 'Minh Anh',
       birthTime: draft.birthTimeKnown ? (draft.birthTime || '09:30') : null,
-    });
-    const ok = await saveCurrentProfileToDb();
+    };
+    setActiveProfile(normalized);
+    const ok = await saveCurrentProfileToDb(normalized);
     setSaveMessage(
       ok
         ? lang === 'vi'
           ? 'Đã lưu hồ sơ vào PostgreSQL.'
           : 'Saved profile to PostgreSQL.'
         : lang === 'vi'
-          ? 'Cần đăng nhập Google để lưu nhiều hồ sơ vào cơ sở dữ liệu.'
-          : 'Sign in with Google to save multiple profiles to the database.',
+          ? 'Cần đăng nhập tài khoản để lưu nhiều hồ sơ vào PostgreSQL.'
+          : 'Sign in to save multiple profiles to PostgreSQL.',
     );
   };
 
@@ -332,21 +334,21 @@ export function SiteShell({
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-ink">
-                    {firebaseUser
-                      ? firebaseUser.displayName || firebaseUser.email
+                    {currentUser
+                      ? currentUser.displayName || currentUser.email
                       : lang === 'vi'
                         ? 'Chế độ Khách (Guest)'
                         : 'Guest Mode'}
                   </p>
                   <p className="text-xs text-muted mt-0.5">
-                    {firebaseUser
-                      ? `${userRole === 'admin' ? 'Admin' : 'User'} · ${firebaseUser.email}`
+                    {currentUser
+                      ? `${userRole === 'admin' ? 'Admin' : 'User'} · ${currentUser.email}`
                       : lang === 'vi'
-                        ? 'Xem đủ 5 bộ môn không cần đăng nhập; đăng nhập để lưu hồ sơ và nhật ký.'
-                        : 'Full access to all 5 systems; sign in to sync profiles and journals.'}
+                        ? 'Xem đủ 5 bộ môn không cần đăng nhập; đăng nhập tài khoản nội bộ để đồng bộ PostgreSQL.'
+                        : 'Full access to all 5 systems; sign in locally to sync profiles and journals to PostgreSQL.'}
                   </p>
                 </div>
-                {firebaseUser ? (
+                {currentUser ? (
                   <button
                     type="button"
                     onClick={handleSignOut}
@@ -358,11 +360,14 @@ export function SiteShell({
                 ) : (
                   <button
                     type="button"
-                    onClick={handleSignIn}
+                    onClick={() => {
+                      setDrawerOpen(false);
+                      openAuthModal();
+                    }}
                     className="px-3 py-1.5 text-xs font-medium rounded-md bg-accent text-accent-ink hover:opacity-90 inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <LogIn className="w-3.5 h-3.5" />
-                    <span>{lang === 'vi' ? 'Đăng nhập Google' : 'Google Sign-In'}</span>
+                    <span>{lang === 'vi' ? 'Đăng nhập / Đăng ký' : 'Sign In / Register'}</span>
                   </button>
                 )}
               </div>
@@ -582,7 +587,7 @@ export function SiteShell({
                 >
                   {lang === 'vi' ? 'Áp dụng ngay' : 'Apply Profile'}
                 </button>
-                {firebaseUser && (
+                {currentUser && (
                   <button
                     type="button"
                     onClick={handleSaveToCloud}
@@ -665,6 +670,9 @@ export function SiteShell({
           </div>
         </div>
       )}
+
+      <AuthModal />
+      <AuthModal />
     </div>
   );
 }

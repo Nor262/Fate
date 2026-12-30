@@ -1,6 +1,8 @@
 import type { TarotCardData, TarotSuit } from './types.ts';
 
-const MAJOR_ARCANA: TarotCardData[] = [
+type RawTarotCardData = Omit<TarotCardData, 'slug' | 'imagePath'>;
+
+const MAJOR_ARCANA: RawTarotCardData[] = [
   {
     id: 'major-0', number: 0, arcana: 'Major', suit: 'major',
     nameEn: 'The Fool', nameVi: 'Kẻ Khờ (0)',
@@ -726,9 +728,9 @@ function getRankTemplates(suit: Exclude<TarotSuit, 'major'>): RankTemplate[] {
   ];
 }
 
-function buildMinorArcana(): TarotCardData[] {
+function buildMinorArcana(): RawTarotCardData[] {
   const suits: Array<Exclude<TarotSuit, 'major'>> = ['wands', 'cups', 'swords', 'pentacles'];
-  const result: TarotCardData[] = [];
+  const result: RawTarotCardData[] = [];
 
   suits.forEach((suit) => {
     const meta = SUIT_META[suit];
@@ -770,4 +772,8 @@ function buildMinorArcana(): TarotCardData[] {
   return result;
 }
 
-export const FULL_TAROT_DECK: TarotCardData[] = [...MAJOR_ARCANA, ...buildMinorArcana()];
+export const FULL_TAROT_DECK: TarotCardData[] = [...MAJOR_ARCANA, ...buildMinorArcana()].map((card) => ({
+  ...card,
+  slug: card.id,
+  imagePath: `/assets/tarot/${card.id}.jpg`,
+}));

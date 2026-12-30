@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { db } from '../../../../src/db/index.ts';
 import { knowledgeChunks, readingCache } from '../../../../src/db/schema.ts';
 import { ensureKnowledgeSeeded, upsertKnowledgeUnits } from '../../../../src/rag/retriever.ts';
-import { requireAuthenticatedUser } from '../../../../src/lib/auth-server.ts';
+import { requireAuthenticatedUser, verifySameOriginMutation } from '../../../../src/lib/auth-server.ts';
 import { getConfiguredModels } from '../../../../src/ai/gemini.ts';
 
 const CreateKnowledgeSchema = z.object({
@@ -93,6 +93,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  if (!verifySameOriginMutation(req)) {
+    return Response.json({ error: 'Invalid request origin.' }, { status: 403 });
+  }
   const user = await requireAuthenticatedUser(req);
   if (!user || user.role !== 'admin') {
     return Response.json({ error: 'Admin privileges required.' }, { status: 403 });
@@ -120,6 +123,9 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  if (!verifySameOriginMutation(req)) {
+    return Response.json({ error: 'Invalid request origin.' }, { status: 403 });
+  }
   const user = await requireAuthenticatedUser(req);
   if (!user || user.role !== 'admin') {
     return Response.json({ error: 'Admin privileges required.' }, { status: 403 });

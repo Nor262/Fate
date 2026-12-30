@@ -4,22 +4,34 @@ import type {
   HouseSystem,
   WesternAspect,
   WesternChart,
+  WesternElementQualityStat,
+  WesternHouseCuspDetail,
+  WesternLunarPhase,
   WesternPlanet,
+  WesternQuality,
 } from './types.ts';
 
-export const ZODIAC_SIGNS = [
-  { index: 0, vi: 'Bạch Dương', en: 'Aries', symbol: '♈', element: 'Fire' as const },
-  { index: 1, vi: 'Kim Ngưu', en: 'Taurus', symbol: '♉', element: 'Earth' as const },
-  { index: 2, vi: 'Song Tử', en: 'Gemini', symbol: '♊', element: 'Air' as const },
-  { index: 3, vi: 'Cự Giải', en: 'Cancer', symbol: '♋', element: 'Water' as const },
-  { index: 4, vi: 'Sư Tử', en: 'Leo', symbol: '♌', element: 'Fire' as const },
-  { index: 5, vi: 'Xử Nữ', en: 'Virgo', symbol: '♍', element: 'Earth' as const },
-  { index: 6, vi: 'Thiên Bình', en: 'Libra', symbol: '♎', element: 'Air' as const },
-  { index: 7, vi: 'Bọ Cạp', en: 'Scorpio', symbol: '♏', element: 'Water' as const },
-  { index: 8, vi: 'Nhân Mã', en: 'Sagittarius', symbol: '♐', element: 'Fire' as const },
-  { index: 9, vi: 'Ma Kết', en: 'Capricorn', symbol: '♑', element: 'Earth' as const },
-  { index: 10, vi: 'Bảo Bình', en: 'Aquarius', symbol: '♒', element: 'Air' as const },
-  { index: 11, vi: 'Song Ngư', en: 'Pisces', symbol: '♓', element: 'Water' as const },
+export const ZODIAC_SIGNS: Array<{
+  index: number;
+  id: string;
+  vi: string;
+  en: string;
+  symbol: string;
+  element: 'Fire' | 'Earth' | 'Air' | 'Water';
+  quality: WesternQuality;
+}> = [
+  { index: 0, id: 'aries', vi: 'Bạch Dương', en: 'Aries', symbol: 'ARI', element: 'Fire', quality: 'Cardinal' },
+  { index: 1, id: 'taurus', vi: 'Kim Ngưu', en: 'Taurus', symbol: 'TAU', element: 'Earth', quality: 'Fixed' },
+  { index: 2, id: 'gemini', vi: 'Song Tử', en: 'Gemini', symbol: 'GEM', element: 'Air', quality: 'Mutable' },
+  { index: 3, id: 'cancer', vi: 'Cự Giải', en: 'Cancer', symbol: 'CAN', element: 'Water', quality: 'Cardinal' },
+  { index: 4, id: 'leo', vi: 'Sư Tử', en: 'Leo', symbol: 'LEO', element: 'Fire', quality: 'Fixed' },
+  { index: 5, id: 'virgo', vi: 'Xử Nữ', en: 'Virgo', symbol: 'VIR', element: 'Earth', quality: 'Mutable' },
+  { index: 6, id: 'libra', vi: 'Thiên Bình', en: 'Libra', symbol: 'LIB', element: 'Air', quality: 'Cardinal' },
+  { index: 7, id: 'scorpio', vi: 'Bọ Cạp', en: 'Scorpio', symbol: 'SCO', element: 'Water', quality: 'Fixed' },
+  { index: 8, id: 'sagittarius', vi: 'Nhân Mã', en: 'Sagittarius', symbol: 'SAG', element: 'Fire', quality: 'Mutable' },
+  { index: 9, id: 'capricorn', vi: 'Ma Kết', en: 'Capricorn', symbol: 'CAP', element: 'Earth', quality: 'Cardinal' },
+  { index: 10, id: 'aquarius', vi: 'Bảo Bình', en: 'Aquarius', symbol: 'AQU', element: 'Air', quality: 'Fixed' },
+  { index: 11, id: 'pisces', vi: 'Song Ngư', en: 'Pisces', symbol: 'PIS', element: 'Water', quality: 'Mutable' },
 ];
 
 const PLANET_DEFS: Array<{
@@ -29,16 +41,16 @@ const PLANET_DEFS: Array<{
   nameEn: string;
   symbol: string;
 }> = [
-  { id: 'sun', body: Astronomy.Body.Sun, nameVi: 'Mặt Trời', nameEn: 'Sun', symbol: '☉' },
-  { id: 'moon', body: Astronomy.Body.Moon, nameVi: 'Mặt Trăng', nameEn: 'Moon', symbol: '☽' },
-  { id: 'mercury', body: Astronomy.Body.Mercury, nameVi: 'Sao Thủy', nameEn: 'Mercury', symbol: '☿' },
-  { id: 'venus', body: Astronomy.Body.Venus, nameVi: 'Sao Kim', nameEn: 'Venus', symbol: '♀' },
-  { id: 'mars', body: Astronomy.Body.Mars, nameVi: 'Sao Hỏa', nameEn: 'Mars', symbol: '♂' },
-  { id: 'jupiter', body: Astronomy.Body.Jupiter, nameVi: 'Sao Mộc', nameEn: 'Jupiter', symbol: '♃' },
-  { id: 'saturn', body: Astronomy.Body.Saturn, nameVi: 'Sao Thổ', nameEn: 'Saturn', symbol: '♄' },
-  { id: 'uranus', body: Astronomy.Body.Uranus, nameVi: 'Sao Thiên Vương', nameEn: 'Uranus', symbol: '♅' },
-  { id: 'neptune', body: Astronomy.Body.Neptune, nameVi: 'Sao Hải Vương', nameEn: 'Neptune', symbol: '♆' },
-  { id: 'pluto', body: Astronomy.Body.Pluto, nameVi: 'Sao Diêm Vương', nameEn: 'Pluto', symbol: '♇' },
+  { id: 'sun', body: Astronomy.Body.Sun, nameVi: 'Mặt Trời', nameEn: 'Sun', symbol: 'SUN' },
+  { id: 'moon', body: Astronomy.Body.Moon, nameVi: 'Mặt Trăng', nameEn: 'Moon', symbol: 'MOO' },
+  { id: 'mercury', body: Astronomy.Body.Mercury, nameVi: 'Sao Thủy', nameEn: 'Mercury', symbol: 'MER' },
+  { id: 'venus', body: Astronomy.Body.Venus, nameVi: 'Sao Kim', nameEn: 'Venus', symbol: 'VEN' },
+  { id: 'mars', body: Astronomy.Body.Mars, nameVi: 'Sao Hỏa', nameEn: 'Mars', symbol: 'MAR' },
+  { id: 'jupiter', body: Astronomy.Body.Jupiter, nameVi: 'Sao Mộc', nameEn: 'Jupiter', symbol: 'JUP' },
+  { id: 'saturn', body: Astronomy.Body.Saturn, nameVi: 'Sao Thổ', nameEn: 'Saturn', symbol: 'SAT' },
+  { id: 'uranus', body: Astronomy.Body.Uranus, nameVi: 'Sao Thiên Vương', nameEn: 'Uranus', symbol: 'URA' },
+  { id: 'neptune', body: Astronomy.Body.Neptune, nameVi: 'Sao Hải Vương', nameEn: 'Neptune', symbol: 'NEP' },
+  { id: 'pluto', body: Astronomy.Body.Pluto, nameVi: 'Sao Diêm Vương', nameEn: 'Pluto', symbol: 'PLU' },
 ];
 
 const ASPECT_DEFS: Array<{
@@ -50,13 +62,13 @@ const ASPECT_DEFS: Array<{
   symbol: string;
   nature: WesternAspect['nature'];
 }> = [
-  { type: 'conjunction', angle: 0, orb: 8, nameVi: 'Trùng tụ (Conjunction)', nameEn: 'Conjunction', symbol: '☌', nature: 'neutral' },
-  { type: 'opposition', angle: 180, orb: 8, nameVi: 'Đối đỉnh (Opposition)', nameEn: 'Opposition', symbol: '☍', nature: 'challenging' },
-  { type: 'trine', angle: 120, orb: 7, nameVi: 'Tam hợp (Trine)', nameEn: 'Trine', symbol: '△', nature: 'harmonious' },
-  { type: 'square', angle: 90, orb: 7, nameVi: 'Vuông góc (Square)', nameEn: 'Square', symbol: '□', nature: 'challenging' },
-  { type: 'sextile', angle: 60, orb: 5, nameVi: 'Lục hợp (Sextile)', nameEn: 'Sextile', symbol: '⚹', nature: 'harmonious' },
-  { type: 'quincunx', angle: 150, orb: 2.5, nameVi: 'Ngũ cung (Quincunx)', nameEn: 'Quincunx', symbol: '⚻', nature: 'challenging' },
-  { type: 'semisextile', angle: 30, orb: 2, nameVi: 'Bán lục hợp', nameEn: 'Semi-sextile', symbol: '⚺', nature: 'neutral' },
+  { type: 'conjunction', angle: 0, orb: 8, nameVi: 'Trùng tụ (Conjunction)', nameEn: 'Conjunction', symbol: 'CONJ', nature: 'neutral' },
+  { type: 'opposition', angle: 180, orb: 8, nameVi: 'Đối đỉnh (Opposition)', nameEn: 'Opposition', symbol: 'OPP', nature: 'challenging' },
+  { type: 'trine', angle: 120, orb: 7, nameVi: 'Tam hợp (Trine)', nameEn: 'Trine', symbol: 'TRI', nature: 'harmonious' },
+  { type: 'square', angle: 90, orb: 7, nameVi: 'Vuông góc (Square)', nameEn: 'Square', symbol: 'SQR', nature: 'challenging' },
+  { type: 'sextile', angle: 60, orb: 5, nameVi: 'Lục hợp (Sextile)', nameEn: 'Sextile', symbol: 'SEX', nature: 'harmonious' },
+  { type: 'quincunx', angle: 150, orb: 2.5, nameVi: 'Ngũ cung (Quincunx)', nameEn: 'Quincunx', symbol: 'QCX', nature: 'challenging' },
+  { type: 'semisextile', angle: 30, orb: 2, nameVi: 'Bán lục hợp', nameEn: 'Semi-sextile', symbol: 'SSX', nature: 'neutral' },
 ];
 
 function norm360(deg: number): number {
@@ -75,6 +87,55 @@ function formatDegreeInSign(degInSign: number): string {
   const whole = Math.floor(degInSign);
   const mins = Math.floor((degInSign - whole) * 60);
   return `${String(whole).padStart(2, '0')}°${String(mins).padStart(2, '0')}'`;
+}
+
+/**
+ * Unwrapped monotonic circular collision solver for radial planet placement.
+ * Separates tight stelliums (including across the 359°/0° boundary) without
+ * reordering planets or causing modulo wrap spikes.
+ */
+export function resolveAngularCollisions(
+  items: Array<{ id: string; angle: number }>,
+  minSeparationDeg = 13.5,
+): Record<string, number> {
+  const n = items.length;
+  if (n === 0) return {};
+  if (n === 1) return { [items[0].id]: norm360(items[0].angle) };
+
+  const effectiveMin = Math.min(minSeparationDeg, 360 / n - 0.25);
+  const sorted = items
+    .map((item) => ({ id: item.id, angle: norm360(item.angle) }))
+    .sort((a, b) => a.angle - b.angle);
+
+  for (let iter = 0; iter < 40; iter++) {
+    let moved = false;
+
+    for (let i = 0; i < n - 1; i++) {
+      const gap = sorted[i + 1].angle - sorted[i].angle;
+      if (gap < effectiveMin) {
+        const push = (effectiveMin - gap) * 0.52;
+        sorted[i].angle -= push;
+        sorted[i + 1].angle += push;
+        moved = true;
+      }
+    }
+
+    const wrapGap = sorted[0].angle + 360 - sorted[n - 1].angle;
+    if (wrapGap < effectiveMin) {
+      const push = (effectiveMin - wrapGap) * 0.52;
+      sorted[n - 1].angle -= push;
+      sorted[0].angle += push;
+      moved = true;
+    }
+
+    if (!moved) break;
+  }
+
+  const result: Record<string, number> = {};
+  for (const item of sorted) {
+    result[item.id] = norm360(item.angle);
+  }
+  return result;
 }
 
 function getBodyEclipticLongitude(body: Astronomy.Body, date: Date): number {
@@ -203,6 +264,41 @@ function findHouseForLongitude(lon: number, cusps: number[]): number {
   return 1;
 }
 
+function computeLunarPhase(sunLon: number, moonLon: number): WesternLunarPhase {
+  const angleDeg = Math.round(norm360(moonLon - sunLon) * 10) / 10;
+  const illuminationPct = Math.round(((1 - Math.cos(degToRad(angleDeg))) / 2) * 100);
+
+  let nameVi = 'Trăng Non (New Moon)';
+  let nameEn = 'New Moon';
+  if (angleDeg < 45) {
+    nameVi = 'Trăng Non (New Moon)';
+    nameEn = 'New Moon';
+  } else if (angleDeg < 90) {
+    nameVi = 'Trăng Lưỡi Liềm Đầu Tháng';
+    nameEn = 'Waxing Crescent';
+  } else if (angleDeg < 135) {
+    nameVi = 'Trăng Thượng Huyền';
+    nameEn = 'First Quarter';
+  } else if (angleDeg < 180) {
+    nameVi = 'Trăng Khuyết Đầu Tháng';
+    nameEn = 'Waxing Gibbous';
+  } else if (angleDeg < 225) {
+    nameVi = 'Trăng Tròn (Full Moon)';
+    nameEn = 'Full Moon';
+  } else if (angleDeg < 270) {
+    nameVi = 'Trăng Khuyết Cuối Tháng';
+    nameEn = 'Waning Gibbous';
+  } else if (angleDeg < 315) {
+    nameVi = 'Trăng Hạ Huyền';
+    nameEn = 'Last Quarter';
+  } else {
+    nameVi = 'Trăng Tàn (Balsamic)';
+    nameEn = 'Waning Crescent';
+  }
+
+  return { angleDeg, nameVi, nameEn, illuminationPct };
+}
+
 export function calculateWesternChart(
   input: BirthInput,
   requestedHouseSystem: HouseSystem = 'placidus',
@@ -282,6 +378,7 @@ export function calculateWesternChart(
       housePlacidus: hasTime ? findHouseForLongitude(safeLon, housesPlacidus) : null,
       houseWholeSign: hasTime ? findHouseForLongitude(safeLon, housesWholeSign) : null,
       element: sign.element,
+      quality: sign.quality,
     };
   };
 
@@ -304,10 +401,89 @@ export function calculateWesternChart(
   if (chironDelta < -180) chironDelta += 360;
 
   planets.push(
-    buildPlanetEntry('north_node', 'Nút Bắc (La Hầu)', 'North Node', '☊', northNodeLon, true),
-    buildPlanetEntry('south_node', 'Nút Nam (Kế Đô)', 'South Node', '☋', southNodeLon, true),
-    buildPlanetEntry('chiron', 'Chiron', 'Chiron', '⚷', chironLon, chironDelta < 0),
+    buildPlanetEntry('north_node', 'Nút Bắc (La Hầu)', 'North Node', 'NN', northNodeLon, true),
+    buildPlanetEntry('south_node', 'Nút Nam (Kế Đô)', 'South Node', 'SN', southNodeLon, true),
+    buildPlanetEntry('chiron', 'Chiron', 'Chiron', 'CHI', chironLon, chironDelta < 0),
   );
+
+  // Elements & Qualities distribution (weighted classical Kerykeion scoring)
+  const WEIGHTS: Record<string, number> = {
+    sun: 2,
+    moon: 2,
+    mercury: 1.5,
+    venus: 1.5,
+    mars: 1.5,
+    jupiter: 1,
+    saturn: 1,
+    uranus: 1,
+    neptune: 1,
+    pluto: 1,
+  };
+  const elemScores: Record<'Fire' | 'Earth' | 'Air' | 'Water', number> = {
+    Fire: 0,
+    Earth: 0,
+    Air: 0,
+    Water: 0,
+  };
+  const qualScores: Record<WesternQuality, number> = {
+    Cardinal: 0,
+    Fixed: 0,
+    Mutable: 0,
+  };
+
+  for (const p of planets) {
+    const w = WEIGHTS[p.id];
+    if (!w) continue;
+    elemScores[p.element] += w;
+    qualScores[p.quality] += w;
+  }
+  if (ascendant !== null) {
+    const ascSignObj = ZODIAC_SIGNS[Math.floor(ascendant / 30) % 12];
+    elemScores[ascSignObj.element] += 2;
+    qualScores[ascSignObj.quality] += 2;
+  }
+  if (midheaven !== null) {
+    const mcSignObj = ZODIAC_SIGNS[Math.floor(midheaven / 30) % 12];
+    elemScores[mcSignObj.element] += 1;
+    qualScores[mcSignObj.quality] += 1;
+  }
+
+  const totalElem = Object.values(elemScores).reduce((a, b) => a + b, 0) || 1;
+  const elementsDistribution: WesternElementQualityStat[] = [
+    { key: 'Fire', labelVi: 'Lửa (Fire)', labelEn: 'Fire', score: elemScores.Fire, percentage: Math.round((elemScores.Fire / totalElem) * 100) },
+    { key: 'Earth', labelVi: 'Đất (Earth)', labelEn: 'Earth', score: elemScores.Earth, percentage: Math.round((elemScores.Earth / totalElem) * 100) },
+    { key: 'Air', labelVi: 'Khí (Air)', labelEn: 'Air', score: elemScores.Air, percentage: Math.round((elemScores.Air / totalElem) * 100) },
+    { key: 'Water', labelVi: 'Nước (Water)', labelEn: 'Water', score: elemScores.Water, percentage: Math.round((elemScores.Water / totalElem) * 100) },
+  ];
+
+  const totalQual = Object.values(qualScores).reduce((a, b) => a + b, 0) || 1;
+  const qualitiesDistribution: WesternElementQualityStat[] = [
+    { key: 'Cardinal', labelVi: 'Tiên phong (Cardinal)', labelEn: 'Cardinal', score: qualScores.Cardinal, percentage: Math.round((qualScores.Cardinal / totalQual) * 100) },
+    { key: 'Fixed', labelVi: 'Cố định (Fixed)', labelEn: 'Fixed', score: qualScores.Fixed, percentage: Math.round((qualScores.Fixed / totalQual) * 100) },
+    { key: 'Mutable', labelVi: 'Biến đổi (Mutable)', labelEn: 'Mutable', score: qualScores.Mutable, percentage: Math.round((qualScores.Mutable / totalQual) * 100) },
+  ];
+
+  const sunLon = planets.find((p) => p.id === 'sun')?.longitude ?? 0;
+  const moonLon = planets.find((p) => p.id === 'moon')?.longitude ?? 0;
+  const lunarPhase = computeLunarPhase(sunLon, moonLon);
+
+  const activeCusps = effectiveHouseSystem === 'placidus' ? housesPlacidus : housesWholeSign;
+  const houseCuspsDetailed: WesternHouseCuspDetail[] = activeCusps.map((lon, idx) => {
+    const safeLon = norm360(lon);
+    const signIndex = Math.floor(safeLon / 30) % 12;
+    const sign = ZODIAC_SIGNS[signIndex];
+    const degInSign = safeLon - signIndex * 30;
+    return {
+      house: idx + 1,
+      longitude: Math.round(safeLon * 100) / 100,
+      signIndex,
+      signCode: sign.symbol,
+      signVi: sign.vi,
+      signEn: sign.en,
+      degreeInSign: Math.round(degInSign * 100) / 100,
+      formattedDegree: formatDegreeInSign(degInSign),
+    };
+  });
 
   const aspectBodies = [
     ...planets.map((p) => ({ id: p.id, nameEn: p.nameEn, nameVi: p.nameVi, lon: p.longitude })),
@@ -388,8 +564,12 @@ export function calculateWesternChart(
     midheavenSignEn: mcSign ? mcSign.en : null,
     housesPlacidus,
     housesWholeSign,
+    houseCuspsDetailed,
     planets,
     aspects,
+    elementsDistribution,
+    qualitiesDistribution,
+    lunarPhase,
     transits,
     warnings,
   };

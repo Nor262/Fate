@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Database, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { useAppContext } from './AppContext.tsx';
-import { authFetch } from '../lib/firebase.ts';
+import { authFetch } from '../lib/auth-client.ts';
 
 interface KnowledgeRow {
   id: number;
@@ -27,7 +27,7 @@ interface AdminData {
 }
 
 export function AdminKnowledgeView() {
-  const { lang, userRole, handleSignIn, firebaseUser } = useAppContext();
+  const { lang, userRole, openAuthModal, currentUser } = useAppContext();
 
   const [data, setData] = useState<AdminData | null>(null);
   const [systemFilter, setSystemFilter] = useState<string>('all');
@@ -329,10 +329,10 @@ export function AdminKnowledgeView() {
                 : 'Read-only view of the corpus. Sign in with the Admin account to add/remove units, or use scripts/seed-knowledge.ts.'}
             </span>
           </div>
-          {!firebaseUser && (
+          {!currentUser && (
             <button
               type="button"
-              onClick={handleSignIn}
+              onClick={openAuthModal}
               className="px-3 py-1.5 rounded-md bg-accent text-accent-ink font-medium cursor-pointer"
             >
               {lang === 'vi' ? 'Đăng nhập Admin' : 'Admin Sign-In'}

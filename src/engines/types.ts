@@ -60,12 +60,18 @@ export const DEFAULT_BIRTH_INPUT: BirthInput = {
 export type ZiWeiSchool = 'nam_phai' | 'thien_luong' | 'trung_chau' | 'bac_phai';
 export type LeapMonthMode = 'same_month' | 'split_15' | 'next_month';
 export type LateZiMode = 'next_day' | 'same_day';
+export type ZiWeiMutagen = 'Hóa Lộc' | 'Hóa Quyền' | 'Hóa Khoa' | 'Hóa Kỵ';
 
 export interface ZiWeiSchoolConfig {
   school: ZiWeiSchool;
   leapMonthMode: LeapMonthMode;
   lateZiMode: LateZiMode;
   lunarTimezone: 7 | 8;
+}
+
+export interface ZiWeiChartOptions {
+  activeMajorLimitBranch?: number;
+  activeAnnualYear?: number;
 }
 
 export type FiveElement = 'Kim' | 'Mộc' | 'Thủy' | 'Hỏa' | 'Thổ';
@@ -76,12 +82,43 @@ export interface ZiWeiStar {
   category: 'major' | 'auspicious' | 'malefic' | 'auxiliary';
   element: FiveElement;
   brightness?: 'Miếu' | 'Vượng' | 'Đắc' | 'Bình' | 'Hãm';
-  mutagen?: 'Hóa Lộc' | 'Hóa Quyền' | 'Hóa Khoa' | 'Hóa Kỵ';
+  mutagen?: ZiWeiMutagen;
+  majorMutagen?: ZiWeiMutagen;
+  annualMutagen?: ZiWeiMutagen;
+}
+
+export interface ZiWeiFlyingMutagen {
+  mutagen: ZiWeiMutagen;
+  starName: string;
+  targetBranchIndex: number;
+  targetPalaceName: string;
+  isSelfMutagen: boolean;
+}
+
+export interface ZiWeiMutagenEntry {
+  mutagen: ZiWeiMutagen;
+  starName: string;
+  branchIndex: number;
+  palaceNameVi: string;
+  palaceNameEn: string;
+}
+
+export interface ZiWeiPattern {
+  id: string;
+  nameVi: string;
+  nameEn: string;
+  category: 'auspicious' | 'transformative' | 'cautionary';
+  badgeVi: string;
+  badgeEn: string;
+  summaryVi: string;
+  summaryEn: string;
+  involvedBranches: number[];
 }
 
 export interface ZiWeiPalace {
   branchIndex: number;
   branchName: string;
+  stemIndex: number;
   stemName: string;
   palaceNameVi: string;
   palaceNameEn: string;
@@ -93,13 +130,8 @@ export interface ZiWeiPalace {
   majorLimitStart: number;
   majorLimitEnd: number;
   stars: ZiWeiStar[];
-  flyingMutagens: Array<{
-    mutagen: 'Hóa Lộc' | 'Hóa Quyền' | 'Hóa Khoa' | 'Hóa Kỵ';
-    starName: string;
-    targetBranchIndex: number;
-    targetPalaceName: string;
-    isSelfMutagen: boolean;
-  }>;
+  selfMutagenType?: ZiWeiMutagen;
+  flyingMutagens: ZiWeiFlyingMutagen[];
   sanFangSiZheng: number[];
   gridRow: number;
   gridCol: number;
@@ -131,11 +163,12 @@ export interface ZiWeiChart {
   thanChu: string;
   yinYangDirectionVi: string;
   yinYangDirectionEn: string;
-  birthYearMutagens: Array<{
-    mutagen: 'Hóa Lộc' | 'Hóa Quyền' | 'Hóa Khoa' | 'Hóa Kỵ';
-    starName: string;
-    palaceNameVi: string;
-  }>;
+  birthYearMutagens: ZiWeiMutagenEntry[];
+  majorLimitMutagens: ZiWeiMutagenEntry[];
+  annualMutagens: ZiWeiMutagenEntry[];
+  activeMajorLimitBranch: number;
+  activeAnnualYear: number;
+  patterns: ZiWeiPattern[];
   palaces: ZiWeiPalace[];
   annualPalaceBranchIndex: number;
   warnings: Array<{ vi: string; en: string }>;
@@ -230,6 +263,33 @@ export interface BaZiChart {
 }
 
 export type HouseSystem = 'placidus' | 'whole_sign';
+export type WesternQuality = 'Cardinal' | 'Fixed' | 'Mutable';
+
+export interface WesternElementQualityStat {
+  key: string;
+  labelVi: string;
+  labelEn: string;
+  score: number;
+  percentage: number;
+}
+
+export interface WesternLunarPhase {
+  angleDeg: number;
+  nameVi: string;
+  nameEn: string;
+  illuminationPct: number;
+}
+
+export interface WesternHouseCuspDetail {
+  house: number;
+  longitude: number;
+  signIndex: number;
+  signCode: string;
+  signVi: string;
+  signEn: string;
+  degreeInSign: number;
+  formattedDegree: string;
+}
 
 export interface WesternPlanet {
   id: string;
@@ -247,6 +307,7 @@ export interface WesternPlanet {
   housePlacidus: number | null;
   houseWholeSign: number | null;
   element: 'Fire' | 'Earth' | 'Air' | 'Water';
+  quality: WesternQuality;
 }
 
 export interface WesternAspect {
@@ -275,8 +336,12 @@ export interface WesternChart {
   midheavenSignEn: string | null;
   housesPlacidus: number[];
   housesWholeSign: number[];
+  houseCuspsDetailed: WesternHouseCuspDetail[];
   planets: WesternPlanet[];
   aspects: WesternAspect[];
+  elementsDistribution: WesternElementQualityStat[];
+  qualitiesDistribution: WesternElementQualityStat[];
+  lunarPhase: WesternLunarPhase;
   transits: Array<{
     id: string;
     nameVi: string;
@@ -295,6 +360,8 @@ export type TarotSpreadType = 'one_card' | 'three_card' | 'love' | 'career' | 'c
 
 export interface TarotCardData {
   id: string;
+  slug: string;
+  imagePath: string;
   number: number;
   arcana: 'Major' | 'Minor';
   suit: TarotSuit;

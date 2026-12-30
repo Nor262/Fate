@@ -18,7 +18,8 @@ Các biến quan trọng:
 - `GEMINI_MODEL_FAST`: Model nhẹ cho câu hỏi ngắn (mặc định `gemini-3.5-flash-lite`).
 - `GEMINI_MODEL_MAIN`: Model chuyên sâu cho luận giải lá số (mặc định `gemini-helium`).
 - `SQL_USER`, `SQL_PASSWORD`, `SQL_DB_NAME`: Thông tin PostgreSQL trong container.
-- `ADMIN_EMAIL`: Email tài khoản Google được cấp quyền Admin quản trị kho tri thức RAG.
+- `AUTH_SECRET`: Chuỗi bí mật ngẫu nhiên (tối thiểu 32 ký tự) dùng để băm HMAC-SHA256 phiên đăng nhập HTTP-only Cookie trong bảng `sessions`.
+- `ADMIN_EMAIL`: Email được tự động cấp quyền Admin khi đăng ký tài khoản (hoặc tài khoản đầu tiên đăng ký trên hệ thống sẽ tự động là Admin — hoàn toàn độc lập, không cần Firebase).
 
 ## 3. Khởi chạy toàn bộ hệ thống
 
