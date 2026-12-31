@@ -29,7 +29,7 @@ export function TarotLightboxModal({ drawnCard, lang, onClose }: TarotLightboxMo
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 backdrop-blur-xs p-4"
       role="dialog"
       aria-modal="true"
       aria-label={lang === 'vi' ? `Chi tiết lá bài ${card.nameVi}` : `Inspect ${card.nameEn}`}
@@ -44,10 +44,10 @@ export function TarotLightboxModal({ drawnCard, lang, onClose }: TarotLightboxMo
               {lang === 'vi' ? drawnCard.positionNameVi : drawnCard.positionNameEn} ·{' '}
               {displayReversed
                 ? lang === 'vi'
-                  ? 'Chiều Ngược (Reversed)'
+                  ? 'Chiều Ngược'
                   : 'Reversed'
                 : lang === 'vi'
-                  ? 'Chiều Xuôi (Upright)'
+                  ? 'Chiều Xuôi'
                   : 'Upright'}
             </p>
             <h2 className="font-heading text-xl font-semibold text-ink">
@@ -67,7 +67,7 @@ export function TarotLightboxModal({ drawnCard, lang, onClose }: TarotLightboxMo
 
         <div className="p-5 sm:p-6 grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
           <div className="md:col-span-5 flex flex-col items-center space-y-3">
-            <div className="w-full max-w-[260px] aspect-[160/270] rounded-lg overflow-hidden shadow-xl">
+            <div className="w-full max-w-[250px] aspect-[10/17]">
               <TarotCardImage card={card} reversed={displayReversed} />
             </div>
             <button
@@ -83,7 +83,7 @@ export function TarotLightboxModal({ drawnCard, lang, onClose }: TarotLightboxMo
               </span>
             </button>
             <p className="text-[11px] text-muted text-center">
-              Rider–Waite–Smith (1920 Public Domain) · {lang === 'vi' ? card.astrologyCorrespVi : card.astrologyCorrespEn}
+              Rider–Waite–Smith · {lang === 'vi' ? card.astrologyCorrespVi : card.astrologyCorrespEn}
             </p>
           </div>
 

@@ -27,8 +27,8 @@ export function HomeView() {
     {
       href: '/tu-vi',
       icon: Layers,
-      eyebrowVi: 'Giấy Dó & Mực Đêm · UTC+7',
-      eyebrowEn: 'Dó Paper & Night Ink · UTC+7',
+      eyebrowVi: 'Cổ Học Đông Phương · UTC+7',
+      eyebrowEn: 'Classical Eastern · UTC+7',
       titleVi: 'Lá Số Tử Vi Đẩu Số',
       titleEn: 'Zi Wei Dou Shu Chart',
       descVi: '12 cung cổ điển với 4 trường phái minh bạch (Nam Phái, Thiên Lương, Trung Châu, Bắc Phái Phi Tinh).',
@@ -43,8 +43,8 @@ export function HomeView() {
       eyebrowEn: 'Solar Terms & True Solar Time',
       titleVi: 'Bát Tự Tứ Trụ (Tử Bình)',
       titleEn: 'BaZi Four Pillars',
-      descVi: 'Hiệu chỉnh kinh độ + EoT, Tàng Can, Thập Thần, Ngũ Hành, 5 Đại Pháp Dụng Thần và Đại Vận 10 năm.',
-      descEn: 'Longitude & EoT solar time, Hidden Stems, Ten Gods, Five-Element strength, and 10-year Luck Pillars.',
+      descVi: 'Hiệu chỉnh kinh độ và thời sai mặt trời, Tàng Can, Thập Thần, Ngũ Hành, 5 Đại Pháp Dụng Thần và Đại Vận 10 năm.',
+      descEn: 'True solar time, Hidden Stems, Ten Gods, Five-Element strength, and 10-year Luck Pillars.',
       ctaVi: 'Tính Tứ Trụ & Dụng Thần',
       ctaEn: 'Calculate Four Pillars & Useful God',
     },
@@ -55,8 +55,8 @@ export function HomeView() {
       eyebrowEn: 'Celestial Indigo · Ephemeris',
       titleVi: 'Bản Đồ Sao Tây Phương',
       titleEn: 'Western Natal Chart',
-      descVi: 'Biểu đồ tròn SVG tương tác, 10 hành tinh + Nodes + Chiron, Placidus ↔ Whole Sign và Live Transits.',
-      descEn: 'Interactive SVG zodiac wheel, 10 planets + Nodes + Chiron, Placidus ↔ Whole Sign, and Live Transits.',
+      descVi: 'Bản đồ sao tương tác, 10 hành tinh + La Hầu/Kế Đô + Chiron, Placidus ↔ Whole Sign và Vòng Transit.',
+      descEn: 'Interactive natal wheel, 10 planets + Nodes + Chiron, Placidus ↔ Whole Sign, and Live Transits.',
       ctaVi: 'Mở biểu đồ tròn & Transit',
       ctaEn: 'Open natal wheel & transits',
     },
@@ -79,8 +79,8 @@ export function HomeView() {
       eyebrowEn: 'Velvet Mystique · 78 RWS 3D',
       titleVi: 'Tarot & Liên Kết Golden Dawn',
       titleEn: 'Tarot & Golden Dawn Bridge',
-      descVi: 'Xáo bài Fisher-Yates 78 lá Xuôi/Ngược, Celtic Cross 10 lá lật 3D và soi nối Bản đồ sao gốc.',
-      descEn: 'Full 78-card Fisher-Yates shuffle, 10-card 3D Celtic Cross, and Golden Dawn natal resonance.',
+      descVi: 'Trải bài 78 lá cổ điển Xuôi/Ngược, Celtic Cross 10 lá lật 3D và soi nối Bản đồ sao gốc.',
+      descEn: 'Full 78-card upright/reversed deck, 10-card 3D Celtic Cross, and Golden Dawn natal resonance.',
       ctaVi: '5 kiểu trải bài · 78 lá RWS',
       ctaEn: '5 spreads · 78 RWS deck',
     },
@@ -92,18 +92,18 @@ export function HomeView() {
         <div className="lg:col-span-8 space-y-5">
           <p className="text-xs uppercase tracking-[0.16em] text-accent font-medium">
             {lang === 'vi'
-              ? 'Minh Kính · Kiến Trúc Neuro-Symbolic Đông – Tây'
-              : 'Minh Kính · Neuro-Symbolic Eastern & Western Metaphysics'}
+              ? 'Minh Kính · Cổ Học Đông – Tây & Chiêm Nghiệm'
+              : 'Minh Kính · Eastern & Western Classical Studies'}
           </p>
           <h1 className="font-heading text-4xl sm:text-5xl font-semibold text-ink leading-[1.15] tracking-tight">
             {lang === 'vi'
               ? 'Một hồ sơ sinh, năm hệ quy chiếu minh bạch và tĩnh lặng.'
-              : 'One birth profile, five deterministic lenses of contemplation.'}
+              : 'One birth profile, five quiet lenses of contemplation.'}
           </h1>
           <p className="text-base text-muted leading-relaxed max-w-2xl">
             {lang === 'vi'
-              ? 'Mọi lá số Tử Vi UTC+7, Bát Tự Giờ Mặt Trời Thực, Bản đồ sao thiên văn và trải bài 78 lá Tarot đều do động cơ thuật toán xác định tính toán trước — AI chỉ luận giải bám sát dữ liệu gốc và kho cổ thư Hybrid RAG.'
-              : 'Every UTC+7 Zi Wei grid, True Solar Time BaZi chart, astronomical Natal Wheel, and 78-card Tarot spread is calculated deterministically first—AI only synthesizes grounded JSON and school-filtered RAG sources.'}
+              ? 'Mọi lá số Tử Vi, Bát Tự Giờ Mặt Trời Thực, Bản đồ sao thiên văn và trải bài 78 lá Tarot đều được lập chuẩn xác trước — phần luận giải luôn bám sát lá số gốc và cổ thư đúng trường phái.'
+              : 'Every Zi Wei grid, True Solar Time BaZi chart, astronomical Natal Wheel, and 78-card Tarot spread is calculated accurately first—readings stay grounded in your chart and classical texts.'}
           </p>
 
           <div className="flex flex-wrap items-center gap-3 pt-2">

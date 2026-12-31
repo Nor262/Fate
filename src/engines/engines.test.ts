@@ -5,7 +5,7 @@ import path from 'node:path';
 import { convertSolarToLunar } from './lunar-utc7.ts';
 import { calculateZiWeiChart, computePalaceStemsNguHoDon } from './ziwei.ts';
 import { calculateBaZiChart } from './bazi.ts';
-import { computeAnnualPillarsForLuckPillar, detectBranchInteractions } from './bazi-interactions.ts';
+import { expandLuckPillarAnnuals, detectBranchInteractions } from './bazi-interactions.ts';
 import { calculateWesternChart, resolveAngularCollisions } from './western.ts';
 import {
   computeZodiacCompatibility,
@@ -60,7 +60,7 @@ test('Zi Wei engine places 12 distinct palaces with 4-layer Si Hua, Flying Stars
       lateZiMode: 'next_day',
       lunarTimezone: 7,
     },
-    { selectedMajorBranch: 2, selectedAnnualYear: 2026 },
+    { activeMajorLimitBranch: 2, activeAnnualYear: 2026 },
   );
   assert.equal(chart.palaces.length, 12);
   assert.equal(chart.palaces.filter((p) => p.isLifePalace).length, 1);
@@ -69,8 +69,8 @@ test('Zi Wei engine places 12 distinct palaces with 4-layer Si Hua, Flying Stars
   assert.equal(chart.birthYearMutagens.length, 4);
   assert.equal(chart.majorLimitMutagens.length, 4);
   assert.equal(chart.annualMutagens.length, 4);
-  assert.equal(chart.selectedMajorBranch, 2);
-  assert.equal(chart.selectedAnnualYear, 2026);
+  assert.equal(chart.activeMajorLimitBranch, 2);
+  assert.equal(chart.activeAnnualYear, 2026);
   assert.ok(Array.isArray(chart.patterns));
   // Every palace carries 4 flying mutagens originating from its Ngũ Hổ Độn stem
   for (const p of chart.palaces) {
@@ -123,27 +123,36 @@ test('BaZi switches cleanly to Three Pillars mode (hour = null) when birth time 
   assert.ok(chart.warnings.length >= 1);
 });
 
-test('BaZi annual pillars and branch interactions detect Lục Xung, Lục Hợp, and Tam Hợp accurately', () => {
+test('BaZi annual pillars and branch interactions detect Lục Xung, Lục Hợp, Tam Hợp, Hình, and Hại accurately', () => {
   const natalPillars = [
     { labelVi: 'Trụ Năm', labelEn: 'Year', branch: 'Tý' },
     { labelVi: 'Trụ Ngày', labelEn: 'Day', branch: 'Thìn' },
   ];
   const clash = detectBranchInteractions('Ngọ', natalPillars);
-  assert.ok(clash.some((i) => i.kind === 'luc_xung' && i.natalBranch === 'Tý'));
+  assert.ok(clash.some((i) => i.type === 'luc_xung' && i.branches.includes('Tý')));
 
   const sixHarmony = detectBranchInteractions('Sửu', natalPillars);
-  assert.ok(sixHarmony.some((i) => i.kind === 'luc_hop' && i.natalBranch === 'Tý'));
+  assert.ok(sixHarmony.some((i) => i.type === 'luc_hop' && i.branches.includes('Tý')));
 
   const trine = detectBranchInteractions('Thân', natalPillars);
-  assert.ok(trine.some((i) => i.kind === 'tam_hop' && i.natalBranch === 'Tý'));
-  assert.ok(trine.some((i) => i.kind === 'tam_hop' && i.natalBranch === 'Thìn'));
+  assert.ok(
+    trine.some(
+      (i) => i.type === 'tam_hop' && i.branches.includes('Tý') && i.branches.includes('Thìn'),
+    ),
+  );
 
-  const annuals = computeAnnualPillarsForLuckPillar({
-    startYear: 2020,
-    startAge: 24,
-    dayMasterStem: 'Giáp',
-    natalPillars,
-  });
+  const punishment = detectBranchInteractions('Mão', natalPillars);
+  assert.ok(punishment.some((i) => i.type === 'tuong_hinh' && i.branches.includes('Tý')));
+
+  const harm = detectBranchInteractions('Mùi', natalPillars);
+  assert.ok(harm.some((i) => i.type === 'tuong_hai' && i.branches.includes('Tý')));
+
+  const chart = calculateBaZiChart(DEFAULT_BIRTH_INPUT);
+  const annuals = expandLuckPillarAnnuals(
+    { ...chart.luckPillars[0], startYear: 2020, startAge: 24 },
+    'Giáp',
+    chart.pillars,
+  );
   assert.equal(annuals.length, 10);
   assert.equal(annuals[0].year, 2020);
   assert.equal(annuals[9].year, 2029);
@@ -165,24 +174,30 @@ test('Western Astrology engine calculates 13 bodies, distributions, lunar phase,
   assert.equal(chart.qualitiesDistribution.length, 3);
   assert.ok(chart.lunarPhase.illuminationPct >= 0 && chart.lunarPhase.illuminationPct <= 100);
 
-  // Test collision avoidance separates tightly clustered planets
+  // Test collision avoidance separates 5 tightly clustered planets within 6°
   const resolved = resolveAngularCollisions(
     [
-      { id: 'a', angle: 10 },
-      { id: 'b', angle: 11 },
-      { id: 'c', angle: 12 },
+      { id: 'p1', angle: 10.0 },
+      { id: 'p2', angle: 11.2 },
+      { id: 'p3', angle: 12.5 },
+      { id: 'p4', angle: 14.0 },
+      { id: 'p5', angle: 15.8 },
     ],
-    10,
+    12,
   );
-  const a = resolved.get('a')!;
-  const b = resolved.get('b')!;
-  const c = resolved.get('c')!;
+  const angles = ['p1', 'p2', 'p3', 'p4', 'p5'].map((id) => resolved[id]);
   const angDist = (x: number, y: number) => {
     const d = Math.abs(x - y) % 360;
     return Math.min(d, 360 - d);
   };
-  assert.ok(angDist(a, b) >= 9.5, `Expected a-b separated >= 9.5°, got ${angDist(a, b)}`);
-  assert.ok(angDist(b, c) >= 9.5, `Expected b-c separated >= 9.5°, got ${angDist(b, c)}`);
+  for (let i = 0; i < angles.length; i++) {
+    for (let j = i + 1; j < angles.length; j++) {
+      assert.ok(
+        angDist(angles[i], angles[j]) >= 11.5,
+        `Expected p${i + 1}-p${j + 1} separated >= 11.5°, got ${angDist(angles[i], angles[j])}`,
+      );
+    }
+  }
 });
 
 test('Western Astrology auto-warns and falls back to Whole Sign at Arctic latitude (> 66.56 deg)', () => {

@@ -4,9 +4,38 @@ import { NextRequest } from 'next/server';
 import { FULL_TAROT_DECK } from '../../../../src/engines/tarot-deck-data.ts';
 
 const CARD_BY_SLUG = new Map(FULL_TAROT_DECK.map((c, idx) => [c.slug, { card: c, index: idx }]));
-const TMP_CACHE_DIR = '/tmp/minhkinh-tarot-cache';
+const PUBLIC_TAROT_DIR = path.resolve(process.cwd(), 'public', 'assets', 'tarot');
+const TMP_CACHE_DIR = path.resolve('/tmp/minhkinh-tarot-cache');
 const HF_ROWS_URL =
   'https://datasets-server.huggingface.co/rows?dataset=multimodalart/1920-raider-waite-tarot-public-domain&config=default&split=train&offset=0&length=100';
+
+const ALLOWED_REMOTE_HOSTS = new Set([
+  'datasets-server.huggingface.co',
+  'huggingface.co',
+  'cdn-lfs.huggingface.co',
+  'cdn-lfs-us-1.huggingface.co',
+  'cdn-lfs.hf.co',
+]);
+
+const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_TAROT_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MiB
+
+function isContainedPath(baseDir: string, targetPath: string): boolean {
+  const resolvedBase = path.resolve(baseDir);
+  const resolvedTarget = path.resolve(targetPath);
+  return resolvedTarget.startsWith(resolvedBase + path.sep);
+}
+
+function validateRemoteTarotUrl(rawUrl: string): URL | null {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return null;
+    if (!ALLOWED_REMOTE_HOSTS.has(parsed.hostname.toLowerCase())) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
 
 interface HfRow {
   row: {
@@ -82,8 +111,11 @@ export async function GET(
     return new Response('Unknown tarot card slug', { status: 404 });
   }
 
-  // 1. Check self-hosted local public/assets/tarot/{slug}.jpg first
-  const localPublicPath = path.join(process.cwd(), 'public', 'assets', 'tarot', `${slug}.jpg`);
+  // 1. Check self-hosted local public/assets/tarot/{slug}.jpg first (with path containment)
+  const localPublicPath = path.resolve(PUBLIC_TAROT_DIR, `${slug}.jpg`);
+  if (!isContainedPath(PUBLIC_TAROT_DIR, localPublicPath)) {
+    return new Response('Invalid tarot asset path', { status: 400 });
+  }
   try {
     const bytes = await fs.readFile(localPublicPath);
     if (bytes.length > 0) {
@@ -93,8 +125,11 @@ export async function GET(
     // Not pre-synced into public/, continue to OS tmpfs cache
   }
 
-  // 2. Check OS /tmp cache (kept outside workspace sync tree)
-  const tmpPath = path.join(TMP_CACHE_DIR, `${slug}.jpg`);
+  // 2. Check OS /tmp cache (kept outside workspace sync tree, with path containment)
+  const tmpPath = path.resolve(TMP_CACHE_DIR, `${slug}.jpg`);
+  if (!isContainedPath(TMP_CACHE_DIR, tmpPath)) {
+    return new Response('Invalid cache path', { status: 400 });
+  }
   try {
     const cached = await fs.readFile(tmpPath);
     if (cached.length > 0) {
@@ -123,15 +158,44 @@ export async function GET(
       return new Response('Tarot scan unavailable', { status: 404 });
     }
 
-    const upstream = await fetch(sourceUrl, { signal: AbortSignal.timeout(15000) });
+    const validatedUrl = validateRemoteTarotUrl(sourceUrl);
+    if (!validatedUrl) {
+      return new Response('Blocked untrusted upstream URL', { status: 502 });
+    }
+
+    const upstream = await fetch(validatedUrl.toString(), {
+      redirect: 'error',
+      signal: AbortSignal.timeout(15000),
+    });
     if (!upstream.ok) {
       return new Response('Upstream tarot scan failed', { status: 502 });
     }
+
+    const contentType = (upstream.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (!ALLOWED_IMAGE_MIMES.has(contentType)) {
+      return new Response('Invalid upstream content type', { status: 502 });
+    }
+
+    const contentLength = Number(upstream.headers.get('content-length') || '0');
+    if (Number.isFinite(contentLength) && contentLength > MAX_TAROT_IMAGE_BYTES) {
+      return new Response('Upstream tarot image exceeds size limit', { status: 502 });
+    }
+
     const buf = Buffer.from(await upstream.arrayBuffer());
+    if (buf.length === 0 || buf.length > MAX_TAROT_IMAGE_BYTES) {
+      return new Response('Upstream tarot image size out of bounds', { status: 502 });
+    }
+
     await fs.mkdir(TMP_CACHE_DIR, { recursive: true });
     await fs.writeFile(tmpPath, buf).catch(() => {});
 
-    return new Response(new Uint8Array(buf), { status: 200, headers: IMAGE_HEADERS });
+    return new Response(new Uint8Array(buf), {
+      status: 200,
+      headers: {
+        ...IMAGE_HEADERS,
+        'Content-Type': contentType,
+      },
+    });
   } catch (err) {
     console.error(`Tarot asset proxy error for ${slug}:`, err);
     return new Response('Unable to fetch tarot scan', { status: 503 });

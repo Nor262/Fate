@@ -15,15 +15,27 @@ export function ThemeScope({
   featureTheme: FeatureTheme;
   children: React.ReactNode;
 }) {
-  const { easternVariant } = useAppContext();
+  const { colorScheme } = useAppContext();
+
   const resolvedTheme =
-    featureTheme === 'eastern' ? easternVariant : featureTheme;
+    featureTheme === 'eastern'
+      ? colorScheme === 'light'
+        ? 'eastern-paper'
+        : 'eastern-ink'
+      : featureTheme === 'celestial-indigo'
+        ? colorScheme === 'light'
+          ? 'celestial-light'
+          : 'celestial-indigo'
+        : colorScheme === 'light'
+          ? 'velvet-light'
+          : 'velvet-mystique';
 
   useEffect(() => {
     if (document.documentElement.dataset.theme !== resolvedTheme) {
       document.documentElement.dataset.theme = resolvedTheme;
     }
-  }, [resolvedTheme]);
+    document.documentElement.style.colorScheme = colorScheme;
+  }, [resolvedTheme, colorScheme]);
 
   return (
     <div

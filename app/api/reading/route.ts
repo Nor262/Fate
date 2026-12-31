@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { evaluateInputGuardrails, getAiTransparencyBanner } from '../../../src/ai/guardrails.ts';
@@ -8,10 +9,23 @@ import {
   saveCachedReading,
   streamGeminiReading,
 } from '../../../src/ai/gemini.ts';
-import { retrieveHybridKnowledge } from '../../../src/rag/retriever.ts';
-import { requireAuthenticatedUser } from '../../../src/lib/auth-server.ts';
+import { retrieveHybridKnowledge, type RetrievedCitation } from '../../../src/rag/retriever.ts';
+import { requireAuthenticatedUser, verifySameOriginMutation } from '../../../src/lib/auth-server.ts';
 import { db } from '../../../src/db/index.ts';
 import { chatMessages } from '../../../src/db/schema.ts';
+
+const HistoryTurnSchema = z.object({
+  role: z.enum(['user', 'assistant']),
+  content: z.string().max(6000),
+});
+
+const AttachedContextSchema = z.object({
+  system: z.enum(['tu_vi', 'bat_tu', 'western', 'zodiac', 'tarot', 'cross_system']),
+  label: z.string().max(120),
+  school: z.string().max(60).optional(),
+  chartSummary: z.string().max(12000),
+  entities: z.array(z.string().max(80)).max(20).default([]),
+});
 
 const ReadingRequestSchema = z.object({
   system: z.enum(['tu_vi', 'bat_tu', 'western', 'zodiac', 'tarot', 'cross_system']),
@@ -25,6 +39,8 @@ const ReadingRequestSchema = z.object({
   tier: z.enum(['fast', 'main']).default('main'),
   bypassCache: z.boolean().default(false),
   sessionId: z.string().max(120).optional(),
+  history: z.array(HistoryTurnSchema).max(16).default([]),
+  attachedContexts: z.array(AttachedContextSchema).max(5).default([]),
 });
 
 function formatSse(event: string, data: unknown): string {
@@ -32,6 +48,18 @@ function formatSse(event: string, data: unknown): string {
 }
 
 export async function POST(req: NextRequest) {
+  if (!verifySameOriginMutation(req)) {
+    return Response.json({ error: 'Invalid request origin.' }, { status: 403 });
+  }
+
+  const authUser = await requireAuthenticatedUser(req);
+  if (!authUser) {
+    return Response.json(
+      { error: 'Vui lòng đăng nhập để sử dụng Trợ lý Minh Kính.' },
+      { status: 401 },
+    );
+  }
+
   let body: unknown;
   try {
     body = await req.json();
@@ -48,6 +76,10 @@ export async function POST(req: NextRequest) {
   }
 
   const input = parsed.data;
+  const sessionId =
+    input.sessionId && /^[a-zA-Z0-9_-]{4,120}$/.test(input.sessionId.trim())
+      ? input.sessionId.trim()
+      : `chat_${crypto.randomUUID()}`;
   const banner = getAiTransparencyBanner(input.lang);
 
   const guardrail = evaluateInputGuardrails(input.question);
@@ -56,9 +88,21 @@ export async function POST(req: NextRequest) {
     const stream = new ReadableStream({
       start(controller) {
         const enc = new TextEncoder();
-        controller.enqueue(enc.encode(formatSse('meta', { banner, cached: false, citations: [], guardrail: guardrail.category })));
+        controller.enqueue(
+          enc.encode(
+            formatSse('meta', {
+              banner,
+              cached: false,
+              citations: [],
+              guardrail: guardrail.category,
+              sessionId,
+            }),
+          ),
+        );
         controller.enqueue(enc.encode(formatSse('delta', { text: safeMsg ?? '' })));
-        controller.enqueue(enc.encode(formatSse('done', { cached: false, modelUsed: 'guardrail-policy' })));
+        controller.enqueue(
+          enc.encode(formatSse('done', { cached: false, modelUsed: 'guardrail-policy', sessionId })),
+        );
         controller.close();
       },
     });
@@ -71,6 +115,9 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  const isMultiTurnOrMultiContext =
+    input.history.length > 0 || input.attachedContexts.length > 0;
+
   const cacheKey = buildReadingCacheKey({
     system: input.system,
     school: input.school,
@@ -80,9 +127,31 @@ export async function POST(req: NextRequest) {
     question: input.question,
   });
 
-  if (!input.bypassCache) {
+  if (!input.bypassCache && !isMultiTurnOrMultiContext) {
     const cached = await getCachedReading(cacheKey);
     if (cached) {
+      await db
+        .insert(chatMessages)
+        .values([
+          {
+            userId: authUser.id,
+            sessionId,
+            system: input.system,
+            role: 'user',
+            content: input.question.trim() || '[Luận giải tổng quan]',
+            citationsJson: [],
+          },
+          {
+            userId: authUser.id,
+            sessionId,
+            system: input.system,
+            role: 'assistant',
+            content: cached.content,
+            citationsJson: cached.citationsJson ?? [],
+          },
+        ])
+        .catch((err) => console.error('Chat log insert failed (non-fatal):', err));
+
       const enc = new TextEncoder();
       const stream = new ReadableStream({
         async start(controller) {
@@ -93,6 +162,7 @@ export async function POST(req: NextRequest) {
                 cached: true,
                 modelUsed: cached.modelUsed,
                 citations: cached.citationsJson ?? [],
+                sessionId,
               }),
             ),
           );
@@ -100,7 +170,11 @@ export async function POST(req: NextRequest) {
           for (const chunk of chunks) {
             controller.enqueue(enc.encode(formatSse('delta', { text: chunk })));
           }
-          controller.enqueue(enc.encode(formatSse('done', { cached: true, modelUsed: cached.modelUsed })));
+          controller.enqueue(
+            enc.encode(
+              formatSse('done', { cached: true, modelUsed: cached.modelUsed, sessionId }),
+            ),
+          );
           controller.close();
         },
       });
@@ -114,13 +188,41 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const citations = await retrieveHybridKnowledge({
+  const primaryCitations = await retrieveHybridKnowledge({
     system: input.system,
     school: input.school,
     queryText: `${input.question} ${input.chartSummary.slice(0, 600)}`,
     entities: input.entities,
     limit: 6,
   });
+
+  const citationBySlug = new Map<string, RetrievedCitation>();
+  for (const c of primaryCitations) {
+    citationBySlug.set(c.slug, c);
+  }
+
+  if (input.attachedContexts.length > 0) {
+    const attachedLookups = await Promise.all(
+      input.attachedContexts.slice(0, 3).map((ctx) =>
+        retrieveHybridKnowledge({
+          system: ctx.system,
+          school: ctx.school || 'general',
+          queryText: `${input.question} ${ctx.chartSummary.slice(0, 400)}`,
+          entities: ctx.entities.slice(0, 10),
+          limit: 3,
+        }).catch(() => [] as RetrievedCitation[]),
+      ),
+    );
+    for (const list of attachedLookups) {
+      for (const c of list) {
+        if (!citationBySlug.has(c.slug) && citationBySlug.size < 10) {
+          citationBySlug.set(c.slug, c);
+        }
+      }
+    }
+  }
+
+  const citations = Array.from(citationBySlug.values());
 
   const ragContext = citations
     .map((c, idx) => {
@@ -130,19 +232,60 @@ export async function POST(req: NextRequest) {
     })
     .join('\n\n');
 
-  const prompt = [
+  const promptSections: string[] = [
     input.lang === 'vi'
-      ? `### DỮ LIỆU LÁ SỐ XÁC ĐỊNH (DETERMINISTIC JSON)\n${input.chartSummary}`
-      : `### DETERMINISTIC CHART DATA (DO NOT RECALCULATE)\n${input.chartSummary}`,
+      ? `### THÔNG SỐ LÁ SỐ CHÍNH (${input.system} / ${input.school})\n${input.chartSummary}`
+      : `### PRIMARY CHART DETAILS (${input.system} / ${input.school})\n${input.chartSummary}`,
+  ];
+
+  if (input.attachedContexts.length > 0) {
+    const attachedBlock = input.attachedContexts
+      .map(
+        (ctx, idx) =>
+          `#### [${idx + 1}] ${ctx.label} (${ctx.system}${ctx.school ? ` / ${ctx.school}` : ''})\n${ctx.chartSummary}`,
+      )
+      .join('\n\n');
+    promptSections.push(
+      input.lang === 'vi'
+        ? `### BỐI CẢNH ĐÍNH KÈM ĐỂ ĐỐI CHIẾU SONG HỆ\n${attachedBlock}`
+        : `### ATTACHED CROSS-DISCIPLINE CONTEXTS\n${attachedBlock}`,
+    );
+  }
+
+  promptSections.push(
     input.lang === 'vi'
-      ? `### TRI THỨC CỔ THƯ ĐÃ LỌC THEO TRƯỜNG PHÁI (${input.system} / ${input.school})\n${ragContext}`
-      : `### SCHOOL-FILTERED CLASSICAL RAG SOURCES (${input.system} / ${input.school})\n${ragContext}`,
+      ? `### CỔ THƯ THAM CHIẾU THEO TRƯỜNG PHÁI\n${ragContext}`
+      : `### CLASSICAL REFERENCES BY SCHOOL\n${ragContext}`,
+  );
+
+  if (input.history.length > 0) {
+    const historyBlock = input.history
+      .map((turn) => {
+        const speaker =
+          turn.role === 'user'
+            ? input.lang === 'vi'
+              ? 'Người dùng'
+              : 'User'
+            : 'Minh Kính';
+        return `${speaker}: ${turn.content}`;
+      })
+      .join('\n\n');
+    promptSections.push(
+      input.lang === 'vi'
+        ? `### LỊCH SỬ HỘI THOẠI TRƯỚC ĐÓ\n${historyBlock}`
+        : `### PRIOR CONVERSATION HISTORY\n${historyBlock}`,
+    );
+  }
+
+  promptSections.push(
     input.question.trim()
-      ? `${input.lang === 'vi' ? '### CÂU HỎI CỦA NGƯỜI DÙNG' : '### USER QUESTION'}\n${input.question.trim()}`
+      ? `${input.lang === 'vi' ? '### CÂU HỎI HIỆN TẠI CỦA NGƯỜI DÙNG' : '### CURRENT USER QUESTION'}\n${input.question.trim()}`
       : input.lang === 'vi'
         ? '### YÊU CẦU\nHãy tổng hợp luận giải toàn diện, mạch lạc và cân bằng cho lá số / trải bài trên.'
         : '### TASK\nProvide a clear, balanced, grounded synthesis for the chart or spread above.',
-  ].join('\n\n');
+  );
+
+  const prompt = promptSections.join('\n\n');
 
   const systemInstruction = buildSystemInstruction({
     system: input.system,
@@ -151,7 +294,6 @@ export async function POST(req: NextRequest) {
     readingMode: input.readingMode,
   });
 
-  const authUser = await requireAuthenticatedUser(req);
   const enc = new TextEncoder();
 
   const stream = new ReadableStream({
@@ -164,6 +306,7 @@ export async function POST(req: NextRequest) {
           formatSse('meta', {
             banner,
             cached: false,
+            sessionId,
             citations: citations.map((c) => ({
               id: c.id,
               slug: c.slug,
@@ -191,8 +334,8 @@ export async function POST(req: NextRequest) {
                 formatSse('status', {
                   message:
                     input.lang === 'vi'
-                      ? `Google AI Studio Free API đang chạm giới hạn tốc độ (429) — tự động thử lại lần ${step.retrying}...`
-                      : `Google AI Studio Free API rate limit (429) — automatically retrying attempt ${step.retrying}...`,
+                      ? 'Hệ thống luận giải đang hơi đông, đang tự động thử lại...'
+                      : 'Our reading service is momentarily busy — automatically retrying...',
                 }),
               ),
             );
@@ -203,54 +346,56 @@ export async function POST(req: NextRequest) {
           }
         }
 
-        if (fullText.trim().length > 20) {
-          await saveCachedReading({
-            cacheKey,
-            system: input.system,
-            school: input.school,
-            lang: input.lang,
-            readingMode: input.readingMode,
-            modelUsed: modelUsed || 'gemini',
-            citations,
-            content: fullText,
-          });
-
-          if (authUser && input.sessionId) {
-            await db
-              .insert(chatMessages)
-              .values([
-                {
-                  userId: authUser.id,
-                  sessionId: input.sessionId,
-                  system: input.system,
-                  role: 'user',
-                  content: input.question.trim() || '[Full Chart Synthesis]',
-                  citationsJson: [],
-                },
-                {
-                  userId: authUser.id,
-                  sessionId: input.sessionId,
-                  system: input.system,
-                  role: 'assistant',
-                  content: fullText,
-                  citationsJson: citations,
-                },
-              ])
-              .catch((err) => console.error('Chat log insert failed (non-fatal):', err));
+        if (fullText.trim().length > 0) {
+          if (fullText.trim().length > 20 && !isMultiTurnOrMultiContext) {
+            await saveCachedReading({
+              cacheKey,
+              system: input.system,
+              school: input.school,
+              lang: input.lang,
+              readingMode: input.readingMode,
+              modelUsed: modelUsed || 'gemini',
+              citations,
+              content: fullText,
+            });
           }
+
+          await db
+            .insert(chatMessages)
+            .values([
+              {
+                userId: authUser.id,
+                sessionId,
+                system: input.system,
+                role: 'user',
+                content: input.question.trim() || '[Luận giải tổng quan]',
+                citationsJson: [],
+              },
+              {
+                userId: authUser.id,
+                sessionId,
+                system: input.system,
+                role: 'assistant',
+                content: fullText,
+                citationsJson: citations,
+              },
+            ])
+            .catch((err) => console.error('Chat log insert failed (non-fatal):', err));
         }
 
-        controller.enqueue(enc.encode(formatSse('done', { cached: false, modelUsed })));
+        controller.enqueue(
+          enc.encode(formatSse('done', { cached: false, modelUsed, sessionId })),
+        );
       } catch (err) {
         const rawMsg = err instanceof Error ? err.message : String(err);
         const is429 = rawMsg.includes('429') || rawMsg.includes('RESOURCE_EXHAUSTED');
         const friendly = is429
           ? input.lang === 'vi'
-            ? 'Google AI Studio Free API tạm thời đạt giới hạn yêu cầu trong phút (429 Too Many Requests). Vui lòng đợi khoảng 30 giây rồi thử lại.'
-            : 'Google AI Studio Free API reached its rate limit (429 Too Many Requests). Please wait ~30 seconds and try again.'
+            ? 'Hệ thống luận giải đang hơi đông, bạn vui lòng thử lại sau ít giây nhé.'
+            : 'Our reading service is momentarily busy. Please try again in a few moments.'
           : input.lang === 'vi'
-            ? 'Không thể kết nối tới máy chủ AI lúc này. Vui lòng kiểm tra GEMINI_API_KEY và thử lại sau giây lát.'
-            : 'Unable to reach the AI synthesis engine right now. Please verify GEMINI_API_KEY and try again shortly.';
+            ? 'Chưa thể kết nối phần luận giải lúc này. Bạn vui lòng thử lại sau giây lát nhé.'
+            : 'Unable to complete the reading right now. Please try again shortly.';
 
         controller.enqueue(enc.encode(formatSse('error', { message: friendly })));
       } finally {

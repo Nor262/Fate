@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { motion } from 'motion/react';
 import { NavLink, useNav } from './NavContext.tsx';
 import {
   BookOpen,
@@ -12,13 +13,18 @@ import {
   Menu,
   Moon,
   Save,
+  Sparkles,
   Sun,
   Trash2,
   User,
   X,
 } from 'lucide-react';
 import { useAppContext } from './AppContext.tsx';
-import { AuthModal } from './AuthModal.tsx';
+import { useAssistant } from './AssistantContext.tsx';
+import { AiSidepanel } from './AiSidepanel.tsx';
+import { ToggleSwitch } from './ui/ToggleSwitch.tsx';
+import { SelectField } from './ui/SelectField.tsx';
+import { NumberStepper } from './ui/NumberStepper.tsx';
 import { CITY_PRESETS, type BirthInput } from '../engines/types.ts';
 
 export function SiteShell({
@@ -34,8 +40,8 @@ export function SiteShell({
     setLang,
     readingMode,
     setReadingMode,
-    easternVariant,
-    toggleEasternVariant,
+    colorScheme,
+    toggleColorScheme,
     activeProfile,
     setActiveProfile,
     savedProfiles,
@@ -53,6 +59,7 @@ export function SiteShell({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [draft, setDraft] = useState<BirthInput>(activeProfile);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const { isOpen: assistantOpen, toggleOpen: toggleAssistant } = useAssistant();
 
   const openDrawer = () => {
     setDraft(activeProfile);
@@ -106,17 +113,17 @@ export function SiteShell({
     setSaveMessage(
       ok
         ? lang === 'vi'
-          ? 'Đã lưu hồ sơ vào PostgreSQL.'
-          : 'Saved profile to PostgreSQL.'
+          ? 'Đã lưu hồ sơ vào tài khoản của bạn.'
+          : 'Saved profile to your account.'
         : lang === 'vi'
-          ? 'Cần đăng nhập tài khoản để lưu nhiều hồ sơ vào PostgreSQL.'
-          : 'Sign in to save multiple profiles to PostgreSQL.',
+          ? 'Cần đăng nhập tài khoản để lưu nhiều hồ sơ.'
+          : 'Sign in to save multiple profiles.',
     );
   };
 
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="sticky top-0 z-30 border-b border-hairline bg-bg">
+      <header className="sticky top-0 z-30 border-b border-hairline bg-bg/95 backdrop-blur-md">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
           <NavLink
             href="/"
@@ -135,19 +142,39 @@ export function SiteShell({
                 <NavLink
                   key={item.href}
                   href={item.href}
-                  className={`py-1 whitespace-nowrap shrink-0 transition-colors border-b-2 ${
-                    isActive
-                      ? 'border-accent text-ink'
-                      : 'border-transparent text-muted hover:text-ink hover:border-hairline'
+                  className={`relative py-1 whitespace-nowrap shrink-0 transition-colors ${
+                    isActive ? 'text-ink' : 'text-muted hover:text-ink'
                   }`}
                 >
-                  {lang === 'vi' ? item.vi : item.en}
+                  <span>{lang === 'vi' ? item.vi : item.en}</span>
+                  {isActive && (
+                    <motion.span
+                      layoutId="nav-active-underline"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute left-0 right-0 -bottom-0.5 h-0.5 rounded-full bg-accent"
+                    />
+                  )}
                 </NavLink>
               );
             })}
           </nav>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={toggleAssistant}
+              title={lang === 'vi' ? 'Trợ lý Minh Kính (Ctrl+I)' : 'Minh Kính Assistant (Ctrl+I)'}
+              aria-pressed={assistantOpen}
+              className={`px-3.5 py-2 text-sm font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 ${
+                assistantOpen
+                  ? 'border-accent bg-accent/15 text-accent'
+                  : 'border-hairline bg-surface text-ink hover:border-accent'
+              }`}
+            >
+              <Sparkles className="w-4 h-4 text-accent" aria-hidden="true" />
+              <span>{lang === 'vi' ? 'Trợ lý' : 'Assistant'}</span>
+            </button>
+
             <button
               type="button"
               onClick={openDrawer}
@@ -230,25 +257,33 @@ export function SiteShell({
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {showEasternToggle && (
-              <button
-                type="button"
-                onClick={toggleEasternVariant}
-                className="inline-flex items-center gap-1.5 text-ink hover:text-accent transition-colors cursor-pointer whitespace-nowrap"
-              >
-                {easternVariant === 'eastern-paper' ? (
-                  <>
-                    <Moon className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>{lang === 'vi' ? 'Mực Đêm' : 'Night Ink'}</span>
-                  </>
-                ) : (
-                  <>
-                    <Sun className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>{lang === 'vi' ? 'Giấy Dó' : 'Dó Paper'}</span>
-                  </>
-                )}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={toggleColorScheme}
+              data-theme-toggle
+              aria-label={
+                colorScheme === 'light'
+                  ? lang === 'vi'
+                    ? 'Chuyển sang giao diện Tối'
+                    : 'Switch to Dark mode'
+                  : lang === 'vi'
+                    ? 'Chuyển sang giao diện Sáng'
+                    : 'Switch to Light mode'
+              }
+              className="inline-flex items-center gap-1.5 text-ink hover:text-accent transition-colors cursor-pointer whitespace-nowrap"
+            >
+              {colorScheme === 'light' ? (
+                <>
+                  <Moon className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{lang === 'vi' ? 'Tối' : 'Dark'}</span>
+                </>
+              ) : (
+                <>
+                  <Sun className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{lang === 'vi' ? 'Sáng' : 'Light'}</span>
+                </>
+              )}
+            </button>
 
             <button
               type="button"
@@ -277,36 +312,44 @@ export function SiteShell({
         </div>
       </div>
 
-      <main className="flex-1 mx-auto w-full max-w-6xl px-4 sm:px-6 py-8 sm:py-10">
-        {children}
-      </main>
+      <div className="flex flex-1 min-h-0">
+        <div className="flex-1 min-w-0 flex flex-col">
+          <main className="flex-1 mx-auto w-full max-w-6xl px-4 sm:px-6 py-8 sm:py-10">
+            {children}
+          </main>
 
-      <footer className="border-t border-hairline bg-surface/50 mt-12">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-muted">
-          <div>
-            <p className="font-heading text-sm font-semibold text-ink">Minh Kính</p>
-            <p className="mt-1">
-              {lang === 'vi'
-                ? 'Nền tảng chiêm nghiệm Đông – Tây tự vận hành (Self-hosted · Phi thương mại · 100% tính năng mở).'
-                : 'Self-hosted Eastern & Western contemplative platform · Non-commercial · Full access.'}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-5">
-            <NavLink href="/so-sanh" className="hover:text-ink transition-colors">
-              {lang === 'vi' ? 'Soi chiếu Song hệ' : 'Cross-System'}
-            </NavLink>
-            <NavLink href="/so-sanh#rectification" className="hover:text-ink transition-colors">
-              {lang === 'vi' ? 'Dò giờ sinh' : 'Birth Hour Rectification'}
-            </NavLink>
-            <NavLink href="/nhat-ky" className="hover:text-ink transition-colors">
-              {lang === 'vi' ? 'Nhật ký Tarot & Vận hạn' : 'Journal'}
-            </NavLink>
-            <NavLink href="/admin" className="hover:text-ink transition-colors">
-              {lang === 'vi' ? 'Kho tri thức RAG' : 'RAG Knowledge'}
-            </NavLink>
-          </div>
+          <footer className="border-t border-hairline bg-surface/50 mt-12">
+            <div className="mx-auto max-w-6xl px-4 sm:px-6 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-muted">
+              <div>
+                <p className="font-heading text-sm font-semibold text-ink">Minh Kính</p>
+                <p className="mt-1">
+                  {lang === 'vi'
+                    ? 'Không gian chiêm nghiệm cổ học Đông – Tây và biểu tượng tâm lý.'
+                    : 'A contemplative space for Eastern–Western classical studies and psychological symbolism.'}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-5">
+                <NavLink href="/so-sanh" className="hover:text-ink transition-colors">
+                  {lang === 'vi' ? 'Soi chiếu Song hệ' : 'Cross-System'}
+                </NavLink>
+                <NavLink href="/so-sanh#rectification" className="hover:text-ink transition-colors">
+                  {lang === 'vi' ? 'Dò giờ sinh' : 'Birth Hour Rectification'}
+                </NavLink>
+                <NavLink href="/nhat-ky" className="hover:text-ink transition-colors">
+                  {lang === 'vi' ? 'Nhật ký Tarot & Vận hạn' : 'Journal'}
+                </NavLink>
+                {currentUser?.role === 'admin' && (
+                  <NavLink href="/admin" className="hover:text-ink transition-colors">
+                    {lang === 'vi' ? 'Quản trị' : 'Admin'}
+                  </NavLink>
+                )}
+              </div>
+            </div>
+          </footer>
         </div>
-      </footer>
+
+        <AiSidepanel />
+      </div>
 
       {drawerOpen && (
         <div
@@ -344,8 +387,8 @@ export function SiteShell({
                     {currentUser
                       ? `${userRole === 'admin' ? 'Admin' : 'User'} · ${currentUser.email}`
                       : lang === 'vi'
-                        ? 'Xem đủ 5 bộ môn không cần đăng nhập; đăng nhập tài khoản nội bộ để đồng bộ PostgreSQL.'
-                        : 'Full access to all 5 systems; sign in locally to sync profiles and journals to PostgreSQL.'}
+                        ? 'Trải nghiệm trọn vẹn cả 5 bộ môn không cần đăng nhập; đăng nhập để lưu hồ sơ và nhật ký cá nhân.'
+                        : 'Full access to all 5 disciplines without signing in; sign in to save your profiles and journals.'}
                   </p>
                 </div>
                 {currentUser ? (
@@ -466,39 +509,36 @@ export function SiteShell({
                   <label htmlFor="profile-gender" className="block text-xs text-muted mb-1">
                     {lang === 'vi' ? 'Giới tính (Âm Dương)' : 'Gender (Yin/Yang)'}
                   </label>
-                  <select
+                  <SelectField
                     id="profile-gender"
+                    size="md"
                     value={draft.gender}
-                    onChange={(e) =>
-                      setDraft((p) => ({ ...p, gender: e.target.value as 'male' | 'female' }))
-                    }
-                    className="w-full px-3 py-2 text-sm rounded-md bg-surface border border-hairline text-ink focus:outline-none focus:border-accent"
-                  >
-                    <option value="female">{lang === 'vi' ? 'Nữ' : 'Female'}</option>
-                    <option value="male">{lang === 'vi' ? 'Nam' : 'Male'}</option>
-                  </select>
+                    onChange={(val) => setDraft((p) => ({ ...p, gender: val as 'male' | 'female' }))}
+                    options={[
+                      { value: 'female', label: lang === 'vi' ? 'Nữ' : 'Female' },
+                      { value: 'male', label: lang === 'vi' ? 'Nam' : 'Male' },
+                    ]}
+                  />
                 </div>
               </div>
 
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <label htmlFor="profile-time" className="text-xs text-muted">
                     {lang === 'vi' ? 'Giờ sinh (24h)' : 'Birth Time (24h)'}
                   </label>
-                  <label className="inline-flex items-center gap-1.5 text-xs text-muted cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={!draft.birthTimeKnown}
-                      onChange={(e) =>
-                        setDraft((p) => ({
-                          ...p,
-                          birthTimeKnown: !e.target.checked,
-                          birthTime: e.target.checked ? null : p.birthTime || '09:30',
-                        }))
-                      }
-                    />
-                    <span>{lang === 'vi' ? 'Không rõ giờ sinh' : 'Birth time unknown'}</span>
-                  </label>
+                  <ToggleSwitch
+                    size="sm"
+                    checked={!draft.birthTimeKnown}
+                    onChange={(checked) =>
+                      setDraft((p) => ({
+                        ...p,
+                        birthTimeKnown: !checked,
+                        birthTime: checked ? null : p.birthTime || '09:30',
+                      }))
+                    }
+                    label={lang === 'vi' ? 'Không rõ giờ sinh' : 'Birth time unknown'}
+                  />
                 </div>
                 {draft.birthTimeKnown && (
                   <input
@@ -515,66 +555,64 @@ export function SiteShell({
                 <label htmlFor="profile-city" className="block text-xs text-muted mb-1">
                   {lang === 'vi' ? 'Nơi sinh (tính Giờ Mặt Trời Thực & Nhà)' : 'Birth Place (Solar Time & Houses)'}
                 </label>
-                <select
+                <SelectField
                   id="profile-city"
+                  size="md"
                   value={
                     CITY_PRESETS.find(
                       (c) => Math.abs(c.latitude - draft.latitude) < 0.05 && Math.abs(c.longitude - draft.longitude) < 0.05,
-                    )?.id ?? ''
+                    )?.id ?? CITY_PRESETS[0].id
                   }
-                  onChange={(e) => handleCitySelect(e.target.value)}
-                  className="w-full px-3 py-2 text-sm rounded-md bg-surface border border-hairline text-ink focus:outline-none focus:border-accent"
-                >
-                  <option value="" disabled>
-                    {lang === 'vi' ? 'Chọn nhanh thành phố...' : 'Select a city preset...'}
-                  </option>
-                  {CITY_PRESETS.map((city) => (
-                    <option key={city.id} value={city.id}>
-                      {lang === 'vi' ? city.nameVi : city.nameEn} (UTC{city.timezoneOffset >= 0 ? '+' : ''}
-                      {city.timezoneOffset})
-                    </option>
-                  ))}
-                </select>
+                  onChange={handleCitySelect}
+                  options={CITY_PRESETS.map((city) => ({
+                    value: city.id,
+                    label: `${lang === 'vi' ? city.nameVi : city.nameEn} (UTC${city.timezoneOffset >= 0 ? '+' : ''}${city.timezoneOffset})`,
+                  }))}
+                />
                 <div className="grid grid-cols-3 gap-2 mt-2">
                   <div>
-                    <label htmlFor="profile-lat" className="block text-[11px] text-muted">
+                    <label htmlFor="profile-lat" className="block text-[11px] text-muted mb-1">
                       Lat (°)
                     </label>
-                    <input
+                    <NumberStepper
                       id="profile-lat"
-                      type="number"
-                      step="0.0001"
+                      ariaLabel="Latitude"
                       value={draft.latitude}
-                      onChange={(e) => setDraft((p) => ({ ...p, latitude: Number(e.target.value) }))}
-                      className="w-full px-2 py-1.5 text-xs font-data tabular-nums rounded bg-surface border border-hairline"
+                      step={0.1}
+                      min={-90}
+                      max={90}
+                      onChange={(val) => setDraft((p) => ({ ...p, latitude: val }))}
+                      className="w-full justify-between"
                     />
                   </div>
                   <div>
-                    <label htmlFor="profile-lon" className="block text-[11px] text-muted">
+                    <label htmlFor="profile-lon" className="block text-[11px] text-muted mb-1">
                       Lon (°)
                     </label>
-                    <input
+                    <NumberStepper
                       id="profile-lon"
-                      type="number"
-                      step="0.0001"
+                      ariaLabel="Longitude"
                       value={draft.longitude}
-                      onChange={(e) => setDraft((p) => ({ ...p, longitude: Number(e.target.value) }))}
-                      className="w-full px-2 py-1.5 text-xs font-data tabular-nums rounded bg-surface border border-hairline"
+                      step={0.1}
+                      min={-180}
+                      max={180}
+                      onChange={(val) => setDraft((p) => ({ ...p, longitude: val }))}
+                      className="w-full justify-between"
                     />
                   </div>
                   <div>
-                    <label htmlFor="profile-tz" className="block text-[11px] text-muted">
+                    <label htmlFor="profile-tz" className="block text-[11px] text-muted mb-1">
                       UTC
                     </label>
-                    <input
+                    <NumberStepper
                       id="profile-tz"
-                      type="number"
-                      step="0.5"
+                      ariaLabel="Timezone offset"
                       value={draft.timezoneOffset}
-                      onChange={(e) =>
-                        setDraft((p) => ({ ...p, timezoneOffset: Number(e.target.value) }))
-                      }
-                      className="w-full px-2 py-1.5 text-xs font-data tabular-nums rounded bg-surface border border-hairline"
+                      step={0.5}
+                      min={-12}
+                      max={14}
+                      onChange={(val) => setDraft((p) => ({ ...p, timezoneOffset: val }))}
+                      className="w-full justify-between"
                     />
                   </div>
                 </div>
@@ -594,7 +632,7 @@ export function SiteShell({
                     className="py-2.5 px-3 text-sm font-medium rounded-md border border-hairline bg-surface hover:bg-surface-elevated inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Save className="w-4 h-4" />
-                    <span>{lang === 'vi' ? 'Lưu DB' : 'Save'}</span>
+                    <span>{lang === 'vi' ? 'Lưu hồ sơ' : 'Save'}</span>
                   </button>
                 )}
               </div>
@@ -605,7 +643,7 @@ export function SiteShell({
             {savedProfiles.length > 0 && (
               <section className="space-y-2 pt-4 border-t border-hairline">
                 <h3 className="text-xs font-medium text-muted">
-                  {lang === 'vi' ? 'Hồ sơ đã lưu trong cơ sở dữ liệu' : 'Saved Profiles'}
+                  {lang === 'vi' ? 'Hồ sơ đã lưu' : 'Saved Profiles'}
                 </h3>
                 <div className="space-y-2">
                   {savedProfiles.map((prof) => (
@@ -658,21 +696,20 @@ export function SiteShell({
                 <BookOpen className="w-4 h-4 text-accent" />
                 <span>{lang === 'vi' ? 'Nhật ký Tarot & Vận hạn' : 'Tarot & Destiny Journal'}</span>
               </NavLink>
-              <NavLink
-                href="/admin"
-                onClick={() => setDrawerOpen(false)}
-                className="flex items-center gap-2.5 py-2 px-3 rounded-md hover:bg-surface"
-              >
-                <Database className="w-4 h-4 text-accent" />
-                <span>{lang === 'vi' ? 'Quản trị kho tri thức RAG' : 'RAG Knowledge Console'}</span>
-              </NavLink>
+              {currentUser?.role === 'admin' && (
+                <NavLink
+                  href="/admin"
+                  onClick={() => setDrawerOpen(false)}
+                  className="flex items-center gap-2.5 py-2 px-3 rounded-md hover:bg-surface"
+                >
+                  <Database className="w-4 h-4 text-accent" />
+                  <span>{lang === 'vi' ? 'Quản trị' : 'Admin'}</span>
+                </NavLink>
+              )}
             </section>
           </div>
         </div>
       )}
-
-      <AuthModal />
-      <AuthModal />
     </div>
   );
 }

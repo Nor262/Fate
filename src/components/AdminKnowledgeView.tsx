@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Database, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { Database, Plus, Trash2 } from 'lucide-react';
 import { useAppContext } from './AppContext.tsx';
+import { SelectField } from './ui/SelectField.tsx';
 import { authFetch } from '../lib/auth-client.ts';
 
 interface KnowledgeRow {
@@ -27,7 +28,8 @@ interface AdminData {
 }
 
 export function AdminKnowledgeView() {
-  const { lang, userRole, openAuthModal, currentUser } = useAppContext();
+  const { lang, authLoading, currentUser } = useAppContext();
+  const isAdmin = !authLoading && currentUser?.role === 'admin';
 
   const [data, setData] = useState<AdminData | null>(null);
   const [systemFilter, setSystemFilter] = useState<string>('all');
@@ -64,12 +66,13 @@ export function AdminKnowledgeView() {
   }, [systemFilter]);
 
   useEffect(() => {
+    if (!isAdmin) return;
     let active = true;
     (async () => {
       try {
         const qs = systemFilter !== 'all' ? `?system=${systemFilter}` : '';
         const res = await authFetch(`/api/admin/knowledge${qs}`);
-        if (!res.ok) throw new Error('Unable to load RAG catalog.');
+        if (!res.ok) throw new Error('Unable to load knowledge catalog.');
         const json = (await res.json()) as AdminData;
         if (active) {
           setData(json);
@@ -86,7 +89,11 @@ export function AdminKnowledgeView() {
     return () => {
       active = false;
     };
-  }, [systemFilter]);
+  }, [isAdmin, systemFilter]);
+
+  if (!isAdmin) {
+    return null;
+  }
 
   const totalUnits =
     data?.countsBySystem.reduce((sum, item) => sum + Number(item.count || 0), 0) ?? 0;
@@ -222,14 +229,13 @@ export function AdminKnowledgeView() {
         </section>
       )}
 
-      {userRole === 'admin' ? (
-        <section className="rounded-lg border border-hairline bg-surface p-5 space-y-4">
-          <div className="flex items-center gap-2">
-            <Plus className="w-4 h-4 text-accent" />
-            <h2 className="font-heading text-lg font-semibold text-ink">
-              {lang === 'vi' ? 'Nạp thêm Đơn vị Tri thức (Quyền Admin)' : 'Add Atomic Knowledge Unit (Admin)'}
-            </h2>
-          </div>
+      <section className="rounded-lg border border-hairline bg-surface p-5 space-y-4">
+        <div className="flex items-center gap-2">
+          <Plus className="w-4 h-4 text-accent" />
+          <h2 className="font-heading text-lg font-semibold text-ink">
+            {lang === 'vi' ? 'Nạp thêm Đơn vị Tri thức (Quyền Admin)' : 'Add Atomic Knowledge Unit (Admin)'}
+          </h2>
+        </div>
 
           <form onSubmit={handleUpsert} className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
             <input
@@ -239,17 +245,18 @@ export function AdminKnowledgeView() {
               onChange={(e) => setForm((f) => ({ ...f, slug: e.target.value }))}
               className="px-3 py-2 rounded-md bg-bg border border-hairline"
             />
-            <select
+            <SelectField
+              size="md"
               value={form.system}
-              onChange={(e) => setForm((f) => ({ ...f, system: e.target.value as KnowledgeRow['system'] }))}
-              className="px-3 py-2 rounded-md bg-bg border border-hairline"
-            >
-              <option value="tu_vi">tu_vi</option>
-              <option value="bat_tu">bat_tu</option>
-              <option value="western">western</option>
-              <option value="zodiac">zodiac</option>
-              <option value="tarot">tarot</option>
-            </select>
+              onChange={(val) => setForm((f) => ({ ...f, system: val as KnowledgeRow['system'] }))}
+              options={[
+                { value: 'tu_vi', label: 'tu_vi' },
+                { value: 'bat_tu', label: 'bat_tu' },
+                { value: 'western', label: 'western' },
+                { value: 'zodiac', label: 'zodiac' },
+                { value: 'tarot', label: 'tarot' },
+              ]}
+            />
             <input
               required
               placeholder="school (e.g. nam_phai, bac_phai)"
@@ -319,27 +326,6 @@ export function AdminKnowledgeView() {
             </div>
           </form>
         </section>
-      ) : (
-        <section className="rounded-lg border border-hairline bg-surface p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-accent" />
-            <span>
-              {lang === 'vi'
-                ? 'Bạn đang xem kho tri thức ở chế độ chỉ đọc. Đăng nhập tài khoản Admin để thêm/xóa cổ thư hoặc chạy scripts/seed-knowledge.ts.'
-                : 'Read-only view of the corpus. Sign in with the Admin account to add/remove units, or use scripts/seed-knowledge.ts.'}
-            </span>
-          </div>
-          {!currentUser && (
-            <button
-              type="button"
-              onClick={openAuthModal}
-              className="px-3 py-1.5 rounded-md bg-accent text-accent-ink font-medium cursor-pointer"
-            >
-              {lang === 'vi' ? 'Đăng nhập Admin' : 'Admin Sign-In'}
-            </button>
-          )}
-        </section>
-      )}
 
       <section className="space-y-3">
         <h2 className="font-heading text-lg font-semibold text-ink">
@@ -363,16 +349,14 @@ export function AdminKnowledgeView() {
                     {lang === 'vi' ? item.contentVi : item.contentEn}
                   </p>
                 </div>
-                {userRole === 'admin' && (
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(item.id)}
-                    aria-label={`Delete ${item.slug}`}
-                    className="p-1.5 text-muted hover:text-accent cursor-pointer shrink-0"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => handleDelete(item.id)}
+                  aria-label={`Delete ${item.slug}`}
+                  className="p-1.5 text-muted hover:text-accent cursor-pointer shrink-0"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
               </div>
             ))}
           </div>

@@ -3,10 +3,13 @@ import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../../../src/db/index.ts';
 import { users } from '../../../../src/db/schema.ts';
-import { verifyPassword } from '../../../../src/lib/password.ts';
+import { DUMMY_PASSWORD_HASH, verifyPassword } from '../../../../src/lib/password.ts';
+import { isOidcEnabled } from '../../../../src/lib/oidc.ts';
 import {
   attachSessionCookie,
   createSessionForUser,
+  createSlidingWindowRateLimiter,
+  getClientIp,
   normalizeEmail,
   verifySameOriginMutation,
 } from '../../../../src/lib/auth-server.ts';
@@ -16,9 +19,36 @@ const LoginSchema = z.object({
   password: z.string().min(1).max(128),
 });
 
+const loginIpLimiter = createSlidingWindowRateLimiter({
+  maxRequests: 20,
+  windowMs: 15 * 60 * 1000,
+  maxKeys: 5000,
+});
+
+const loginEmailLimiter = createSlidingWindowRateLimiter({
+  maxRequests: 10,
+  windowMs: 15 * 60 * 1000,
+  maxKeys: 5000,
+});
+
 export async function POST(req: NextRequest) {
+  if (isOidcEnabled()) {
+    return NextResponse.json(
+      { error: 'Đăng nhập bằng mật khẩu nội bộ đã tắt khi bật HostByNor SSO.' },
+      { status: 403 },
+    );
+  }
   if (!verifySameOriginMutation(req)) {
     return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 });
+  }
+
+  const clientIp = getClientIp(req);
+  const ipLimit = loginIpLimiter.check(`ip:${clientIp}`);
+  if (!ipLimit.allowed) {
+    return NextResponse.json(
+      { error: 'Quá nhiều lần thử đăng nhập. Vui lòng thử lại sau.' },
+      { status: 429, headers: { 'Retry-After': String(ipLimit.retryAfterSeconds) } },
+    );
   }
 
   let body: unknown;
@@ -34,6 +64,13 @@ export async function POST(req: NextRequest) {
   }
 
   const email = normalizeEmail(parsed.data.email);
+  const emailLimit = loginEmailLimiter.check(`email:${email}`);
+  if (!emailLimit.allowed) {
+    return NextResponse.json(
+      { error: 'Quá nhiều lần thử đăng nhập cho tài khoản này. Vui lòng thử lại sau.' },
+      { status: 429, headers: { 'Retry-After': String(emailLimit.retryAfterSeconds) } },
+    );
+  }
 
   try {
     const rows = await db
@@ -43,12 +80,9 @@ export async function POST(req: NextRequest) {
       .limit(1);
 
     const user = rows[0];
-    if (!user || !user.passwordHash) {
-      return NextResponse.json({ error: 'Email hoặc mật khẩu không chính xác.' }, { status: 401 });
-    }
-
-    const ok = await verifyPassword(parsed.data.password, user.passwordHash);
-    if (!ok) {
+    const hashToCheck = user?.passwordHash || DUMMY_PASSWORD_HASH;
+    const ok = await verifyPassword(parsed.data.password, hashToCheck);
+    if (!user || !user.passwordHash || !ok) {
       return NextResponse.json({ error: 'Email hoặc mật khẩu không chính xác.' }, { status: 401 });
     }
 

@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { BookOpen, Plus, Trash2 } from 'lucide-react';
 import { useAppContext } from './AppContext.tsx';
+import { SelectField } from './ui/SelectField.tsx';
 import { authFetch } from '../lib/auth-client.ts';
 
 interface JournalEntry {
@@ -96,7 +97,7 @@ export function JournalView() {
     return () => {
       active = false;
     };
-  }, [currentUser]);
+  }, [currentUser?.id, currentUser]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -120,7 +121,7 @@ export function JournalView() {
         setTitle('');
         setQuestion('');
         setReflection('');
-        setStatusMsg(lang === 'vi' ? 'Đã lưu ghi chép vào PostgreSQL.' : 'Saved journal note to PostgreSQL.');
+        setStatusMsg(lang === 'vi' ? 'Đã lưu ghi chép vào tài khoản của bạn.' : 'Saved journal note to your account.');
         await loadEntries();
         return;
       }
@@ -143,8 +144,8 @@ export function JournalView() {
     setReflection('');
     setStatusMsg(
       lang === 'vi'
-        ? 'Đã lưu vào trình duyệt (đăng nhập tài khoản nội bộ để đồng bộ PostgreSQL).'
-        : 'Saved locally (sign in locally to sync to PostgreSQL).',
+        ? 'Đã lưu trên thiết bị này (đăng nhập tài khoản để đồng bộ lâu dài).'
+        : 'Saved on this device (sign in to sync across devices).',
     );
   };
 
@@ -179,21 +180,21 @@ export function JournalView() {
           <p className="text-sm text-muted mt-2 max-w-2xl">
             {currentUser
               ? lang === 'vi'
-                ? 'Đang đồng bộ trực tiếp với cơ sở dữ liệu PostgreSQL cá nhân của bạn.'
-                : 'Synced directly with your private PostgreSQL journal.'
+                ? 'Đang đồng bộ trực tiếp với tài khoản cá nhân của bạn.'
+                : 'Synced directly with your private account.'
               : lang === 'vi'
-                ? 'Chế độ Khách lưu tạm trên thiết bị hiện tại. Đăng nhập tài khoản nội bộ để lưu lâu dài trên PostgreSQL.'
-                : 'Guest mode stores notes locally. Sign in with a local account to sync across devices in PostgreSQL.'}
+                ? 'Chế độ Khách lưu tạm trên thiết bị hiện tại. Đăng nhập tài khoản để lưu trữ lâu dài.'
+                : 'Guest mode stores notes on this device. Sign in to sync across devices.'}
           </p>
         </div>
 
         {!currentUser && (
           <button
             type="button"
-            onClick={openAuthModal}
+            onClick={() => openAuthModal()}
             className="px-4 py-2 text-xs font-medium rounded-md bg-accent text-accent-ink hover:opacity-90 cursor-pointer shrink-0"
           >
-            {lang === 'vi' ? 'Đăng nhập để đồng bộ DB' : 'Sign in to Sync DB'}
+            {lang === 'vi' ? 'Đăng nhập để đồng bộ' : 'Sign in to Sync'}
           </button>
         )}
       </header>
@@ -212,18 +213,16 @@ export function JournalView() {
               <label htmlFor="j-system" className="block text-xs text-muted mb-1">
                 {lang === 'vi' ? 'Bộ môn' : 'Discipline'}
               </label>
-              <select
+              <SelectField
                 id="j-system"
+                size="md"
                 value={system}
-                onChange={(e) => setSystem(e.target.value as JournalEntry['system'])}
-                className="w-full px-3 py-2 text-sm rounded-md bg-bg border border-hairline text-ink"
-              >
-                {(Object.keys(SYSTEM_LABELS) as JournalEntry['system'][]).map((k) => (
-                  <option key={k} value={k}>
-                    {lang === 'vi' ? SYSTEM_LABELS[k].vi : SYSTEM_LABELS[k].en}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setSystem(val as JournalEntry['system'])}
+                options={(Object.keys(SYSTEM_LABELS) as JournalEntry['system'][]).map((k) => ({
+                  value: k,
+                  label: lang === 'vi' ? SYSTEM_LABELS[k].vi : SYSTEM_LABELS[k].en,
+                }))}
+              />
             </div>
             <div className="sm:col-span-2">
               <label htmlFor="j-title" className="block text-xs text-muted mb-1">

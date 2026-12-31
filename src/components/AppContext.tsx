@@ -3,8 +3,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
   authFetch,
+  fetchAuthMode,
   fetchCurrentSession,
   logoutSession,
+  startOidcPopupLogin,
+  type AuthMode,
   type SessionUser,
 } from '../lib/auth-client.ts';
 import { AuthModal } from './AuthModal.tsx';
@@ -15,6 +18,7 @@ import {
   type ReadingMode,
 } from '../engines/types.ts';
 
+export type ColorScheme = 'light' | 'dark';
 export type EasternVariant = 'eastern-paper' | 'eastern-ink';
 
 export interface SavedProfileRecord extends BirthInput {
@@ -27,17 +31,21 @@ interface AppContextValue {
   setLang: (lang: Language) => void;
   readingMode: ReadingMode;
   setReadingMode: (mode: ReadingMode) => void;
+  colorScheme: ColorScheme;
+  toggleColorScheme: () => void;
   easternVariant: EasternVariant;
   toggleEasternVariant: () => void;
   activeProfile: BirthInput;
   setActiveProfile: (profile: BirthInput) => void;
   savedProfiles: SavedProfileRecord[];
-  saveCurrentProfileToDb: () => Promise<boolean>;
+  saveCurrentProfileToDb: (profileOverride?: BirthInput) => Promise<boolean>;
   deleteSavedProfile: (id: number) => Promise<void>;
   drawerOpen: boolean;
   setDrawerOpen: (open: boolean) => void;
   currentUser: SessionUser | null;
   userRole: 'guest' | 'user' | 'admin';
+  authStatus: 'checking' | 'authenticated' | 'unauthenticated';
+  authMode: AuthMode;
   authLoading: boolean;
   openAuthModal: (mode?: 'login' | 'register') => void;
   handleSignOut: () => Promise<void>;
@@ -49,18 +57,21 @@ const AppContext = createContext<AppContextValue | null>(null);
 const PROFILE_STORAGE_KEY = 'minhkinh_active_profile_v1';
 const LANG_STORAGE_KEY = 'minhkinh_lang_v1';
 const MODE_STORAGE_KEY = 'minhkinh_mode_v1';
-const EASTERN_THEME_KEY = 'minhkinh_eastern_variant_v1';
+const COLOR_SCHEME_KEY = 'minhkinh_color_scheme_v1';
+const LEGACY_EASTERN_THEME_KEY = 'minhkinh_eastern_variant_v1';
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<Language>('vi');
   const [readingMode, setReadingModeState] = useState<ReadingMode>('psychology');
-  const [easternVariant, setEasternVariantState] = useState<EasternVariant>('eastern-paper');
+  const [colorScheme, setColorSchemeState] = useState<ColorScheme>('dark');
   const [activeProfile, setActiveProfileState] = useState<BirthInput>(DEFAULT_BIRTH_INPUT);
   const [savedProfiles, setSavedProfiles] = useState<SavedProfileRecord[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const [currentUser, setCurrentUser] = useState<SessionUser | null>(null);
   const [userRole, setUserRole] = useState<'guest' | 'user' | 'admin'>('guest');
+  const [authStatus, setAuthStatus] = useState<'checking' | 'authenticated' | 'unauthenticated'>('checking');
+  const [authMode, setAuthMode] = useState<AuthMode>('loading');
   const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -75,9 +86,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const savedMode = window.localStorage.getItem(MODE_STORAGE_KEY);
         if (savedMode === 'psychology' || savedMode === 'academic') setReadingModeState(savedMode);
 
-        const savedVariant = window.localStorage.getItem(EASTERN_THEME_KEY);
-        if (savedVariant === 'eastern-paper' || savedVariant === 'eastern-ink') {
-          setEasternVariantState(savedVariant);
+        const savedScheme = window.localStorage.getItem(COLOR_SCHEME_KEY);
+        if (savedScheme === 'light' || savedScheme === 'dark') {
+          setColorSchemeState(savedScheme);
+        } else {
+          const legacyVariant = window.localStorage.getItem(LEGACY_EASTERN_THEME_KEY);
+          if (legacyVariant === 'eastern-paper') {
+            setColorSchemeState('light');
+          } else if (legacyVariant === 'eastern-ink') {
+            setColorSchemeState('dark');
+          }
         }
 
         const savedProf = window.localStorage.getItem(PROFILE_STORAGE_KEY);
@@ -93,15 +111,56 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const refreshSavedProfiles = useCallback(async () => {
+  const refreshSavedProfiles = useCallback(async (hydrateDefault = false) => {
     try {
       const res = await authFetch('/api/profiles');
       if (res.ok) {
         const data = (await res.json()) as { profiles: SavedProfileRecord[] };
-        setSavedProfiles(data.profiles ?? []);
+        const list = data.profiles ?? [];
+        setSavedProfiles(list);
+        if (hydrateDefault && list.length > 0) {
+          const def = list.find((p) => p.isDefault) ?? list[0];
+          const normalized: BirthInput = {
+            name: def.name,
+            birthDate: def.birthDate,
+            birthTime: def.birthTime,
+            birthTimeKnown: def.birthTimeKnown,
+            birthPlace: def.birthPlace,
+            latitude: def.latitude,
+            longitude: def.longitude,
+            timezoneOffset: def.timezoneOffset,
+            gender: def.gender,
+          };
+          setActiveProfileState(normalized);
+          try {
+            window.localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(normalized));
+          } catch {
+            // noop
+          }
+        }
       }
     } catch {
       // Guest or unavailable
+    }
+  }, []);
+
+  const applyUserPreferences = useCallback((user: SessionUser) => {
+    if (user.preferredLang === 'vi' || user.preferredLang === 'en') {
+      setLangState(user.preferredLang);
+      try {
+        window.localStorage.setItem(LANG_STORAGE_KEY, user.preferredLang);
+        document.documentElement.lang = user.preferredLang;
+      } catch {
+        // noop
+      }
+    }
+    if (user.readingMode === 'psychology' || user.readingMode === 'academic') {
+      setReadingModeState(user.readingMode);
+      try {
+        window.localStorage.setItem(MODE_STORAGE_KEY, user.readingMode);
+      } catch {
+        // noop
+      }
     }
   }, []);
 
@@ -109,19 +168,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let active = true;
     (async () => {
       try {
-        const user = await fetchCurrentSession();
+        const [mode, user] = await Promise.all([fetchAuthMode(), fetchCurrentSession()]);
         if (!active) return;
+        setAuthMode(mode);
         setCurrentUser(user);
         setUserRole(user ? user.role : 'guest');
+        setAuthStatus(user ? 'authenticated' : 'unauthenticated');
         if (user) {
-          await refreshSavedProfiles();
+          applyUserPreferences(user);
+          await refreshSavedProfiles(true);
         } else {
           setSavedProfiles([]);
         }
       } catch {
         if (active) {
+          setAuthMode('local');
           setCurrentUser(null);
           setUserRole('guest');
+          setAuthStatus('unauthenticated');
         }
       } finally {
         if (active) setAuthLoading(false);
@@ -130,33 +194,85 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, [refreshSavedProfiles]);
+  }, [applyUserPreferences, refreshSavedProfiles]);
 
-  const setLang = useCallback((next: Language) => {
-    setLangState(next);
-    try {
-      window.localStorage.setItem(LANG_STORAGE_KEY, next);
-      document.documentElement.lang = next;
-    } catch {
-      // noop
-    }
-  }, []);
+  // Sync Back-Channel Logout across open tabs on visibilitychange/focus (5s throttle)
+  useEffect(() => {
+    if (authStatus !== 'authenticated') return;
+    let lastChecked = 0;
+    const recheck = async () => {
+      const now = Date.now();
+      if (now - lastChecked < 5000) return;
+      lastChecked = now;
+      const user = await fetchCurrentSession();
+      if (!user) {
+        setCurrentUser(null);
+        setUserRole('guest');
+        setAuthStatus('unauthenticated');
+        setSavedProfiles([]);
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') void recheck();
+    };
+    const onFocus = () => {
+      void recheck();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [authStatus]);
 
-  const setReadingMode = useCallback((next: ReadingMode) => {
-    setReadingModeState(next);
-    try {
-      window.localStorage.setItem(MODE_STORAGE_KEY, next);
-    } catch {
-      // noop
-    }
-  }, []);
+  const setLang = useCallback(
+    (next: Language) => {
+      setLangState(next);
+      try {
+        window.localStorage.setItem(LANG_STORAGE_KEY, next);
+        document.documentElement.lang = next;
+      } catch {
+        // noop
+      }
+      if (currentUser) {
+        void authFetch('/api/me', {
+          method: 'PATCH',
+          body: JSON.stringify({ preferredLang: next }),
+        }).catch(() => {});
+      }
+    },
+    [currentUser],
+  );
 
-  const toggleEasternVariant = useCallback(() => {
+  const setReadingMode = useCallback(
+    (next: ReadingMode) => {
+      setReadingModeState(next);
+      try {
+        window.localStorage.setItem(MODE_STORAGE_KEY, next);
+      } catch {
+        // noop
+      }
+      if (currentUser) {
+        void authFetch('/api/me', {
+          method: 'PATCH',
+          body: JSON.stringify({ readingMode: next }),
+        }).catch(() => {});
+      }
+    },
+    [currentUser],
+  );
+
+  const toggleColorScheme = useCallback(() => {
     const applySwitch = () => {
-      setEasternVariantState((prev) => {
-        const next: EasternVariant = prev === 'eastern-paper' ? 'eastern-ink' : 'eastern-paper';
+      setColorSchemeState((prev) => {
+        const next: ColorScheme = prev === 'light' ? 'dark' : 'light';
         try {
-          window.localStorage.setItem(EASTERN_THEME_KEY, next);
+          window.localStorage.setItem(COLOR_SCHEME_KEY, next);
+          window.localStorage.setItem(
+            LEGACY_EASTERN_THEME_KEY,
+            next === 'light' ? 'eastern-paper' : 'eastern-ink',
+          );
         } catch {
           // noop
         }
@@ -191,6 +307,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const easternVariant: EasternVariant = colorScheme === 'light' ? 'eastern-paper' : 'eastern-ink';
+
   const setActiveProfile = useCallback((profile: BirthInput) => {
     setActiveProfileState(profile);
     try {
@@ -200,58 +318,86 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const saveCurrentProfileToDb = useCallback(async () => {
-    if (!currentUser) return false;
-    try {
-      const res = await authFetch('/api/profiles', {
-        method: 'POST',
-        body: JSON.stringify({ ...activeProfile, isDefault: true }),
-      });
-      if (res.ok) {
-        await refreshSavedProfiles();
-        return true;
+  const saveCurrentProfileToDb = useCallback(
+    async (profileOverride?: BirthInput) => {
+      if (!currentUser) return false;
+      const targetProfile = profileOverride ?? activeProfile;
+      try {
+        const res = await authFetch('/api/profiles', {
+          method: 'POST',
+          body: JSON.stringify({ ...targetProfile, isDefault: true }),
+        });
+        if (res.ok) {
+          await refreshSavedProfiles(false);
+          return true;
+        }
+        return false;
+      } catch {
+        return false;
       }
-      return false;
-    } catch {
-      return false;
-    }
-  }, [activeProfile, currentUser, refreshSavedProfiles]);
+    },
+    [activeProfile, currentUser, refreshSavedProfiles],
+  );
 
   const deleteSavedProfile = useCallback(
     async (id: number) => {
       if (!currentUser) return;
       const res = await authFetch(`/api/profiles?id=${id}`, { method: 'DELETE' });
       if (res.ok) {
-        await refreshSavedProfiles();
+        await refreshSavedProfiles(false);
       }
     },
     [currentUser, refreshSavedProfiles],
   );
 
-  const openAuthModal = useCallback((mode: 'login' | 'register' = 'login') => {
-    setAuthError(null);
-    setAuthModalMode(mode);
-    setAuthModalOpen(true);
-  }, []);
+  const openAuthModal = useCallback(
+    (mode: 'login' | 'register' = 'login') => {
+      setAuthError(null);
+      if (authMode === 'oidc') {
+        void startOidcPopupLogin(window.location.pathname).then(async (ok) => {
+          if (!ok) return;
+          const user = await fetchCurrentSession();
+          if (user) {
+            setCurrentUser(user);
+            setUserRole(user.role);
+            setAuthStatus('authenticated');
+            applyUserPreferences(user);
+            await refreshSavedProfiles(true);
+          }
+        });
+        return;
+      }
+      if (authMode === 'loading') return;
+      setAuthModalMode(mode);
+      setAuthModalOpen(true);
+    },
+    [authMode, applyUserPreferences, refreshSavedProfiles],
+  );
 
   const handleAuthSuccess = useCallback(
     async (user: SessionUser) => {
-      // Explicitly preserve activeProfile (guest chart state) across login/register
       setCurrentUser(user);
       setUserRole(user.role);
+      setAuthStatus('authenticated');
       setAuthError(null);
-      await refreshSavedProfiles();
+      applyUserPreferences(user);
+      // Hydrate saved default profile if user has one; otherwise preserve unsaved guest profile
+      await refreshSavedProfiles(true);
     },
-    [refreshSavedProfiles],
+    [applyUserPreferences, refreshSavedProfiles],
   );
 
   const handleSignOut = useCallback(async () => {
     setAuthError(null);
     try {
-      await logoutSession();
+      const { logoutUrl } = await logoutSession();
       setCurrentUser(null);
       setUserRole('guest');
+      setAuthStatus('unauthenticated');
       setSavedProfiles([]);
+      if (logoutUrl) {
+        window.location.assign(logoutUrl);
+      }
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Unable to sign out.');
     }
@@ -264,8 +410,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setLang,
         readingMode,
         setReadingMode,
+        colorScheme,
+        toggleColorScheme,
         easternVariant,
-        toggleEasternVariant,
+        toggleEasternVariant: toggleColorScheme,
         activeProfile,
         setActiveProfile,
         savedProfiles,
@@ -275,6 +423,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setDrawerOpen,
         currentUser,
         userRole,
+        authStatus,
+        authMode,
         authLoading,
         openAuthModal,
         handleSignOut,

@@ -78,7 +78,7 @@ export function AuthModal({
         <div className="flex items-center justify-between px-6 py-4 border-b border-hairline bg-surface/60">
           <div>
             <p className="text-[11px] uppercase tracking-[0.14em] text-accent font-medium">
-              {lang === 'vi' ? 'Xác thực PostgreSQL Nội bộ' : 'Self-Hosted PostgreSQL Auth'}
+              {lang === 'vi' ? 'Tài khoản cá nhân' : 'Personal Account'}
             </p>
             <h2 className="font-heading text-xl font-semibold text-ink mt-0.5">
               {mode === 'login'
@@ -230,8 +230,8 @@ export function AuthModal({
             <ShieldCheck className="w-4 h-4 text-accent shrink-0 mt-0.5" />
             <span>
               {lang === 'vi'
-                ? 'Dữ liệu xác thực lưu hoàn toàn trong PostgreSQL của bạn (scrypt + HTTP-only cookie). Thông số lá số đang xem sẽ được giữ nguyên sau khi đăng nhập.'
-                : 'Credentials stay strictly in your own PostgreSQL instance (scrypt + HTTP-only session cookie). Your active birth profile stays intact after signing in.'}
+                ? 'Thông tin tài khoản được bảo mật riêng tư. Thông số lá số bạn đang xem sẽ được giữ nguyên sau khi đăng nhập.'
+                : 'Your account details stay private and protected. Your active birth profile stays intact after signing in.'}
             </span>
           </div>
         </form>

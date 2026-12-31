@@ -21,10 +21,91 @@ export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-function isConfiguredAdminEmail(email: string): boolean {
+export function isConfiguredAdminEmail(email: string): boolean {
   const configured = (process.env['ADMIN_EMAIL'] || '').trim().toLowerCase();
   if (!configured) return false;
   return normalizeEmail(email) === configured;
+}
+
+export interface RateLimitResult {
+  allowed: boolean;
+  retryAfterSeconds: number;
+  remaining: number;
+}
+
+export function createSlidingWindowRateLimiter(options: {
+  maxRequests: number;
+  windowMs: number;
+  maxKeys?: number;
+}) {
+  const { maxRequests, windowMs, maxKeys = 5000 } = options;
+  const buckets = new Map<string, number[]>();
+
+  function pruneExpired(now: number): void {
+    const cutoff = now - windowMs;
+    for (const [key, timestamps] of buckets) {
+      const active = timestamps.filter((t) => t > cutoff);
+      if (active.length === 0) {
+        buckets.delete(key);
+      } else if (active.length !== timestamps.length) {
+        buckets.set(key, active);
+      }
+    }
+  }
+
+  return {
+    check(key: string, now = Date.now()): RateLimitResult {
+      const cutoff = now - windowMs;
+      const existing = buckets.get(key) ?? [];
+      const active = existing.filter((t) => t > cutoff);
+
+      if (active.length >= maxRequests) {
+        const oldestActive = active[0];
+        const retryAfterMs = Math.max(1000, oldestActive + windowMs - now);
+        buckets.set(key, active);
+        return {
+          allowed: false,
+          retryAfterSeconds: Math.ceil(retryAfterMs / 1000),
+          remaining: 0,
+        };
+      }
+
+      if (!buckets.has(key) && buckets.size >= maxKeys) {
+        pruneExpired(now);
+        if (buckets.size >= maxKeys) {
+          const oldestKey = buckets.keys().next().value;
+          if (oldestKey !== undefined) {
+            buckets.delete(oldestKey);
+          }
+        }
+      }
+
+      active.push(now);
+      buckets.set(key, active);
+      return {
+        allowed: true,
+        retryAfterSeconds: 0,
+        remaining: Math.max(0, maxRequests - active.length),
+      };
+    },
+    size(): number {
+      return buckets.size;
+    },
+    clear(): void {
+      buckets.clear();
+    },
+  };
+}
+
+export function getClientIp(req: NextRequest): string {
+  const xff = req.headers.get('x-forwarded-for');
+  if (xff) {
+    const first = xff.split(',')[0]?.trim();
+    if (first) return first;
+  }
+  const realIp = req.headers.get('x-real-ip')?.trim();
+  if (realIp) return realIp;
+  return 'unknown';
 }
 
 export async function hasAnyInternalAdmin(): Promise<boolean> {
@@ -42,28 +123,47 @@ export async function shouldGrantAdminOnRegister(email: string): Promise<boolean
 }
 
 export function verifySameOriginMutation(req: NextRequest): boolean {
-  if (req.headers.get('x-requested-with') === 'XMLHttpRequest') {
-    return true;
+  const host = (req.headers.get('x-forwarded-host') || req.headers.get('host') || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+
+  let appOrigin: string | null = null;
+  const appUrl = (process.env['APP_URL'] || '').trim();
+  if (appUrl) {
+    try {
+      appOrigin = new URL(appUrl).origin.toLowerCase();
+    } catch {
+      appOrigin = null;
+    }
   }
+
+  const isTrustedSource = (rawUrl: string): boolean => {
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return false;
+      }
+      if (host && parsed.host.toLowerCase() === host) {
+        return true;
+      }
+      if (appOrigin && parsed.origin.toLowerCase() === appOrigin) {
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  };
 
   const origin = req.headers.get('origin');
-  const host = req.headers.get('x-forwarded-host') || req.headers.get('host');
-  if (origin && host) {
-    try {
-      const originHost = new URL(origin).host;
-      if (originHost === host) return true;
-    } catch {
-      return false;
-    }
+  if (origin) {
+    return isTrustedSource(origin);
   }
 
-  const appUrl = process.env['APP_URL'];
-  if (origin && appUrl) {
-    try {
-      if (new URL(origin).origin === new URL(appUrl).origin) return true;
-    } catch {
-      return false;
-    }
+  const referer = req.headers.get('referer');
+  if (referer) {
+    return isTrustedSource(referer);
   }
 
   return false;
@@ -77,17 +177,22 @@ function isHttpsRequest(req: NextRequest): boolean {
   return req.nextUrl.protocol === 'https:';
 }
 
-export function attachSessionCookie(res: NextResponse, rawToken: string, req: NextRequest): void {
+export function attachSessionCookie(
+  res: NextResponse,
+  rawToken: string,
+  req: NextRequest,
+  maxAgeSeconds = SESSION_TTL_SECONDS,
+): void {
   const secure = isHttpsRequest(req);
   const parts = [
     `${SESSION_COOKIE_NAME}=${encodeURIComponent(rawToken)}`,
     'Path=/',
     'HttpOnly',
-    `Max-Age=${SESSION_TTL_SECONDS}`,
-    secure ? 'SameSite=None' : 'SameSite=Lax',
+    `Max-Age=${maxAgeSeconds}`,
+    'SameSite=Lax',
   ];
   if (secure) {
-    parts.push('Secure', 'Partitioned');
+    parts.push('Secure');
   }
   res.headers.append('Set-Cookie', parts.join('; '));
 }
@@ -99,22 +204,27 @@ export function clearSessionCookie(res: NextResponse, req: NextRequest): void {
     'Path=/',
     'HttpOnly',
     'Max-Age=0',
-    secure ? 'SameSite=None' : 'SameSite=Lax',
+    'SameSite=Lax',
   ];
   if (secure) {
-    parts.push('Secure', 'Partitioned');
+    parts.push('Secure');
   }
   res.headers.append('Set-Cookie', parts.join('; '));
 }
 
-export async function createSessionForUser(userId: number): Promise<string> {
+export async function createSessionForUser(
+  userId: number,
+  options?: { oidcSid?: string; ttlSeconds?: number },
+): Promise<string> {
   const rawToken = generateSessionToken();
   const tokenHash = hashSessionToken(rawToken);
-  const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000);
+  const ttl = options?.ttlSeconds ?? SESSION_TTL_SECONDS;
+  const expiresAt = new Date(Date.now() + ttl * 1000);
 
   await db.insert(sessions).values({
     userId,
     tokenHash,
+    oidcSid: options?.oidcSid ?? null,
     expiresAt,
   });
 
@@ -132,10 +242,9 @@ export async function revokeSessionFromRequest(req: NextRequest): Promise<void> 
   }
 }
 
-export async function requireAuthenticatedUser(
-  req: NextRequest,
+export async function getAuthenticatedUserByRawToken(
+  rawToken: string | undefined,
 ): Promise<AuthenticatedAppUser | null> {
-  const rawToken = req.cookies.get(SESSION_COOKIE_NAME)?.value;
   if (!rawToken) return null;
 
   try {
@@ -169,7 +278,14 @@ export async function requireAuthenticatedUser(
       readingMode: row.readingMode === 'academic' ? 'academic' : 'psychology',
     };
   } catch (err) {
-    console.error('PostgreSQL session lookup failed:', err);
+    console.error('Session lookup failed:', err);
     return null;
   }
+}
+
+export async function requireAuthenticatedUser(
+  req: NextRequest,
+): Promise<AuthenticatedAppUser | null> {
+  const rawToken = req.cookies.get(SESSION_COOKIE_NAME)?.value;
+  return getAuthenticatedUserByRawToken(rawToken);
 }

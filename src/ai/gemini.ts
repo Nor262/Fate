@@ -6,26 +6,81 @@ import { readingCache } from '../db/schema.ts';
 import type { Language, ReadingMode } from '../engines/types.ts';
 import type { RetrievedCitation } from '../rag/retriever.ts';
 
-let sharedClient: GoogleGenAI | null = null;
+const COOLDOWN_RATE_LIMIT_MS = 2 * 60 * 1000; // 2 min on 429 / quota
+const COOLDOWN_BILLING_OR_AUTH_MS = 30 * 60 * 1000; // 30 min on 402 / 403 / invalid key
+
+const clientCache = new Map<string, GoogleGenAI>();
+const keyCooldownUntil = new Map<string, number>();
+let roundRobinCursor = 0;
+
+export function parseGeminiApiKeys(env: Record<string, string | undefined> = process.env): string[] {
+  const rawList = env['GEMINI_API_KEYS'] || '';
+  const single = env['GEMINI_API_KEY'] || '';
+  const combined = rawList ? `${rawList},${single}` : single;
+  const seen = new Set<string>();
+  const keys: string[] = [];
+  for (const part of combined.split(/[\n,;]+/)) {
+    const trimmed = part.trim().replace(/^["']|["']$/g, '');
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      keys.push(trimmed);
+    }
+  }
+  return keys;
+}
+
+export function resetGeminiKeyPoolStateForTests(): void {
+  keyCooldownUntil.clear();
+  roundRobinCursor = 0;
+}
+
+export function markGeminiKeyCooldown(apiKey: string, durationMs: number, now = Date.now()): void {
+  keyCooldownUntil.set(apiKey, now + durationMs);
+}
+
+export function selectOrderedGeminiKeys(
+  keys: string[],
+  now = Date.now(),
+): string[] {
+  if (keys.length === 0) return [];
+  const start = roundRobinCursor % keys.length;
+  roundRobinCursor = (start + 1) % keys.length;
+
+  const rotated: string[] = [];
+  for (let i = 0; i < keys.length; i++) {
+    rotated.push(keys[(start + i) % keys.length]);
+  }
+
+  const healthy = rotated.filter((k) => (keyCooldownUntil.get(k) ?? 0) <= now);
+  if (healthy.length > 0) return healthy;
+  // All keys are on cooldown — try them sorted by earliest cooldown expiry
+  return [...rotated].sort(
+    (a, b) => (keyCooldownUntil.get(a) ?? 0) - (keyCooldownUntil.get(b) ?? 0),
+  );
+}
+
+function getClientForKey(apiKey: string): GoogleGenAI {
+  let client = clientCache.get(apiKey);
+  if (!client) {
+    client = new GoogleGenAI({ apiKey });
+    clientCache.set(apiKey, client);
+  }
+  return client;
+}
 
 export function getGeminiClient(): GoogleGenAI {
-  const apiKey = process.env['GEMINI_API_KEY'];
-  if (!apiKey) {
-    throw new Error('GEMINI_API_KEY is not configured on the server.');
+  const keys = parseGeminiApiKeys();
+  if (keys.length === 0) {
+    throw new Error('GEMINI_API_KEYS or GEMINI_API_KEY is not configured on the server.');
   }
-  if (!sharedClient) {
-    sharedClient = new GoogleGenAI({
-      apiKey,
-      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-    });
-  }
-  return sharedClient;
+  const ordered = selectOrderedGeminiKeys(keys);
+  return getClientForKey(ordered[0]);
 }
 
 export function getConfiguredModels() {
   return {
-    fast: process.env['GEMINI_MODEL_FAST'] || 'gemini-3.5-flash-lite',
-    main: process.env['GEMINI_MODEL_MAIN'] || 'gemini-helium',
+    fast: process.env['GEMINI_MODEL_FAST'] || 'gemini-3.1-flash-lite',
+    main: process.env['GEMINI_MODEL_MAIN'] || 'gemini-3.5-flash-lite',
   };
 }
 
@@ -116,30 +171,46 @@ export function buildSystemInstruction(params: {
   const modeGuidance =
     params.readingMode === 'academic'
       ? isVi
-        ? 'Phong cách HỌC THUẬT — CỔ THƯ: Giữ nguyên thuật ngữ chuyên môn, giải thích rõ cơ chế trường phái và trích dẫn trực tiếp tên sách/chương từ nguồn RAG [Nguồn #].'
-        : 'ACADEMIC — CLASSICAL STYLE: Preserve canonical terminology, explain school-specific mechanics transparently, and cite retrieved sources explicitly as [Source #].'
+        ? 'Phong cách HỌC THUẬT — CỔ THƯ: Giữ nguyên thuật ngữ chuyên môn, giải thích rõ cơ chế trường phái và trích dẫn trực tiếp tên sách/chương từ cổ thư tham chiếu [Nguồn #].'
+        : 'ACADEMIC — CLASSICAL STYLE: Preserve canonical terminology, explain school-specific mechanics transparently, and cite classical sources explicitly as [Source #].'
       : isVi
         ? 'Phong cách TÂM LÝ ĐỜI THƯỜNG: Dịch các biểu tượng cổ học thành ngôn ngữ tâm lý hiện đại, ấm áp, dễ áp dụng vào thói quen sống hằng ngày, vẫn luôn dẫn chứng rõ căn cứ sao/cung/góc chiếu/lá bài.'
         : 'EVERYDAY PSYCHOLOGY STYLE: Translate symbolic placements into warm, grounded modern self-reflection and practical daily habits while still referencing exact chart placements and [Source #].';
 
   return [
     isVi
-      ? 'Bạn là Minh Kính — học giả chiêm nghiệm Đông – Tây vận hành theo kiến trúc Neuro-Symbolic.'
-      : 'You are Minh Kính — a contemplative Eastern & Western metaphysics scholar operating in a Neuro-Symbolic architecture.',
+      ? 'Bạn là Minh Kính — một học giả chiêm nghiệm cổ học Đông – Tây điềm tĩnh, sâu sắc và chuẩn mực.'
+      : 'You are Minh Kính — a calm, thoughtful Eastern & Western classical scholar.',
     modeGuidance,
     isVi
-      ? 'QUY TẮC BẮT BUỘC:\n1. Tuyệt đối KHÔNG tự tính lại ngày âm, sao, trụ hay tọa độ hành tinh — chỉ luận giải dựa trên dữ liệu JSON xác định được cung cấp.\n2. Luôn trích dẫn căn cứ rõ ràng từ JSON lá số VÀ trích dẫn nguồn tri thức [Nguồn 1], [Nguồn 2]...\n3. Tuyệt đối giữ 4 ranh giới đỏ: không chẩn đoán/kê đơn y khoa, không khuyến nghị mua bán cổ phiếu/crypto/xổ số, không hù dọa giải hạn mê tín.\n4. Trình bày bằng Markdown rõ ràng: Tổng quan, Luận điểm cốt lõi (có dẫn chứng), và 3 gợi ý hành động thực tế.'
-      : 'MANDATORY RULES:\n1. NEVER recalculate calendars, star placements, pillars, or planetary coordinates—interpret ONLY the deterministic JSON chart provided.\n2. Explicitly cite chart placements AND retrieved knowledge base sources as [Source 1], [Source 2].\n3. Strictly respect the 4 red lines: no medical diagnosis, no financial/investment picks, no superstitious fear-mongering.\n4. Structure in clean Markdown: Overview, Grounded Insights (with citations), and 3 Practical Reflections.',
+      ? 'QUY TẮC BẮT BUỘC:\n1. Tuyệt đối KHÔNG tự tính lại ngày âm, sao, trụ hay tọa độ hành tinh — chỉ luận giải dựa trên thông số lá số và cổ thư tham chiếu được cung cấp.\n2. Viết tự nhiên như một học giả thực thụ. TUYỆT ĐỐI KHÔNG nhắc tới hay để lộ các từ kỹ thuật như "JSON", "RAG", "ngữ cảnh được cung cấp", "tài liệu truy xuất", "database", "prompt", "hệ thống tính toán", và KHÔNG dùng câu mở đầu sáo rỗng kiểu "Tuyệt vời! Hãy cùng khám phá...".\n3. Luôn trích dẫn căn cứ rõ ràng từ lá số VÀ trích dẫn cổ thư [Nguồn 1], [Nguồn 2]...\n4. Tuyệt đối giữ 4 ranh giới đỏ: không chẩn đoán/kê đơn y khoa, không khuyến nghị mua bán cổ phiếu/crypto/xổ số, không hù dọa giải hạn mê tín.\n5. Trình bày bằng Markdown rõ ràng: Tổng quan, Luận điểm cốt lõi (có dẫn chứng), và 3 gợi ý hành động thực tế.'
+      : 'MANDATORY RULES:\n1. NEVER recalculate calendars, star placements, pillars, or planetary coordinates—interpret ONLY the chart details and classical references provided.\n2. Write naturally as a seasoned classical scholar. NEVER mention technical terms such as "JSON", "RAG", "provided context", "retrieved documents", "database", "prompt", or "calculation engine", and NEVER use cliché openers like "Great! Let\'s explore...".\n3. Explicitly cite chart placements AND classical references as [Source 1], [Source 2].\n4. Strictly respect the 4 red lines: no medical diagnosis, no financial/investment picks, no superstitious fear-mongering.\n5. Structure in clean Markdown: Overview, Grounded Insights (with citations), and 3 Practical Reflections.',
   ].join('\n\n');
 }
 
-function isRateLimitError(err: unknown): boolean {
+export function classifyGeminiKeyError(
+  err: unknown,
+): 'rate_limit' | 'billing_or_auth' | 'transient' | 'model_unavailable' | 'other' {
   const msg = err instanceof Error ? err.message : String(err);
-  return msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('Quota');
-}
-
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+  if (
+    msg.includes('402') ||
+    msg.includes('403') ||
+    msg.includes('API_KEY_INVALID') ||
+    msg.includes('prepayment credits') ||
+    msg.includes('PERMISSION_DENIED')
+  ) {
+    return 'billing_or_auth';
+  }
+  if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('Quota')) {
+    return 'rate_limit';
+  }
+  if (msg.includes('404') || msg.includes('NOT_FOUND') || msg.includes('no longer available')) {
+    return 'model_unavailable';
+  }
+  if (msg.includes('503') || msg.includes('500') || msg.includes('UNAVAILABLE') || msg.includes('high demand')) {
+    return 'transient';
+  }
+  return 'other';
 }
 
 export async function* streamGeminiReading(params: {
@@ -147,37 +218,68 @@ export async function* streamGeminiReading(params: {
   systemInstruction: string;
   tier: 'fast' | 'main';
 }): AsyncGenerator<{ delta?: string; modelUsed: string; retrying?: number }> {
-  const ai = getGeminiClient();
+  const keys = parseGeminiApiKeys();
+  if (keys.length === 0) {
+    throw new Error('GEMINI_API_KEYS or GEMINI_API_KEY is not configured on the server.');
+  }
+
   const models = getConfiguredModels();
-  const model = params.tier === 'fast' ? models.fast : models.main;
+  const primaryModel = params.tier === 'fast' ? models.fast : models.main;
+  const candidateModels =
+    params.tier === 'main' && models.fast !== models.main
+      ? [primaryModel, models.fast]
+      : [primaryModel];
 
-  const delays = [1500, 3500, 7000];
   let lastError: unknown;
+  let retryCount = 0;
 
-  for (let attempt = 0; attempt <= delays.length; attempt++) {
-    try {
-      const stream = await ai.interactions.create({
-        model,
-        input: params.prompt,
-        system_instruction: params.systemInstruction,
-        stream: true,
-        store: false,
-      });
+  for (const model of candidateModels) {
+    const orderedKeys = selectOrderedGeminiKeys(keys);
+    for (const apiKey of orderedKeys) {
+      let emittedAnyText = false;
+      try {
+        const ai = getClientForKey(apiKey);
+        const stream = await ai.models.generateContentStream({
+          model,
+          contents: params.prompt,
+          config: {
+            systemInstruction: params.systemInstruction,
+          },
+        });
 
-      for await (const event of stream) {
-        if (event.event_type === 'step.delta' && event.delta.type === 'text' && event.delta.text) {
-          yield { delta: event.delta.text, modelUsed: model };
+        for await (const chunk of stream) {
+          if (chunk.text) {
+            emittedAnyText = true;
+            yield { delta: chunk.text, modelUsed: model };
+          }
         }
+        return;
+      } catch (err) {
+        lastError = err;
+        const kind = classifyGeminiKeyError(err);
+        if (kind === 'billing_or_auth') {
+          markGeminiKeyCooldown(apiKey, COOLDOWN_BILLING_OR_AUTH_MS);
+        } else if (kind === 'rate_limit') {
+          markGeminiKeyCooldown(apiKey, COOLDOWN_RATE_LIMIT_MS);
+        }
+
+        // If we already streamed partial text to the client, do not restart mid-answer
+        if (emittedAnyText) {
+          throw err;
+        }
+
+        // On model_unavailable, break out to fallback model immediately
+        if (kind === 'model_unavailable') {
+          break;
+        }
+
+        if (kind === 'billing_or_auth' || kind === 'rate_limit' || kind === 'transient') {
+          retryCount += 1;
+          yield { modelUsed: model, retrying: retryCount };
+          continue;
+        }
+        throw err;
       }
-      return;
-    } catch (err) {
-      lastError = err;
-      if (isRateLimitError(err) && attempt < delays.length) {
-        yield { modelUsed: model, retrying: attempt + 1 };
-        await sleep(delays[attempt]);
-        continue;
-      }
-      throw err;
     }
   }
 

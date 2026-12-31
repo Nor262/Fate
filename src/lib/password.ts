@@ -20,8 +20,18 @@ const SCRYPT_P = 1;
 const KEY_LENGTH = 64;
 const FALLBACK_DEV_SECRET = 'minhkinh-dev-session-hmac-secret-set-AUTH_SECRET-in-production';
 
-function resolveAuthSecret(override?: string): string {
+// Valid precomputed scrypt hash (N=16384, r=8, p=1) used to equalize login timing when a user does not exist.
+export const DUMMY_PASSWORD_HASH =
+  'scrypt$16384$8$1$00112233445566778899aabbccddeeff$' +
+  '0000000000000000000000000000000000000000000000000000000000000000' +
+  '0000000000000000000000000000000000000000000000000000000000000000';
+
+export function resolveAuthSecret(override?: string): string {
   const secret = (override ?? process.env['AUTH_SECRET'] ?? '').trim();
+  if (secret.length >= 32) return secret;
+  if (process.env['NODE_ENV'] === 'production') {
+    throw new Error('AUTH_SECRET must be configured and at least 32 characters in production.');
+  }
   if (secret.length >= 16) return secret;
   return FALLBACK_DEV_SECRET;
 }

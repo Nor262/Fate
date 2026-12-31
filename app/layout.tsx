@@ -45,20 +45,27 @@ const cormorant = Cormorant_Garamond({
 });
 
 export const metadata: Metadata = {
-  title: 'Minh Kính — Huyền Học Đông Tây · Neuro-Symbolic Platform',
+  title: 'Minh Kính — Huyền Học Đông Tây',
   description:
-    'Self-hosted Neuro-Symbolic Eastern & Western metaphysics sanctuary uniting Zi Wei Dou Shu (UTC+7), BaZi Four Pillars, Western Natal Chart, 12 Zodiac Signs, and 78-card 3D Tarot.',
+    'Không gian chiêm nghiệm cổ học Đông – Tây: Tử Vi Đẩu Số, Bát Tự Tứ Trụ, Bản Đồ Sao Tây Phương, 12 Cung Hoàng Đạo và Tarot 78 lá.',
+  icons: {
+    icon: [
+      { url: '/favicon.svg?v=1', type: 'image/svg+xml' },
+      { url: '/favicon-32x32.png?v=1', sizes: '32x32', type: 'image/png' },
+    ],
+    apple: [{ url: '/apple-touch-icon.png?v=1', sizes: '180x180', type: 'image/png' }],
+  },
   openGraph: {
-    title: 'Minh Kính — Eastern & Western Metaphysics',
+    title: 'Minh Kính — Huyền Học Đông Tây',
     description:
-      'Self-hosted Neuro-Symbolic platform for Zi Wei Dou Shu, BaZi Four Pillars, Western Natal Chart, Zodiac Signs, and 78-card 3D Tarot.',
+      'Không gian chiêm nghiệm cổ học Đông – Tây: Tử Vi Đẩu Số, Bát Tự Tứ Trụ, Bản Đồ Sao Tây Phương, 12 Cung Hoàng Đạo và Tarot 78 lá.',
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Minh Kính — Eastern & Western Metaphysics',
+    title: 'Minh Kính — Huyền Học Đông Tây',
     description:
-      'Five classical Eastern & Western metaphysics systems powered by deterministic engines and Hybrid RAG.',
+      'Không gian chiêm nghiệm cổ học Đông – Tây: Tử Vi Đẩu Số, Bát Tự Tứ Trụ, Bản Đồ Sao Tây Phương, 12 Cung Hoàng Đạo và Tarot 78 lá.',
   },
 };
 

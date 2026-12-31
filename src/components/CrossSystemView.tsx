@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { Check, Clock, Compass, Shuffle } from 'lucide-react';
+import { Check, Clock, Compass, Shuffle, Sparkles } from 'lucide-react';
 import { useAppContext } from './AppContext.tsx';
-import { AiReadingPanel } from './AiReadingPanel.tsx';
+import { useAssistant, useRegisterReadingContext } from './AssistantContext.tsx';
 import { calculateZiWeiChart } from '../engines/ziwei.ts';
 import { calculateBaZiChart } from '../engines/bazi.ts';
 import { calculateWesternChart } from '../engines/western.ts';
@@ -21,6 +21,7 @@ type ComparisonMode = 'tuvi_bazi' | 'tarot_transit';
 
 export function CrossSystemView() {
   const { lang, activeProfile, setActiveProfile } = useAppContext();
+  const { askAssistant } = useAssistant();
   const [mode, setMode] = useState<ComparisonMode>('tuvi_bazi');
   const [sampleTarot, setSampleTarot] = useState(() => drawTarotSpreadDeterministic('three_card'));
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -90,6 +91,39 @@ export function CrossSystemView() {
       `Transit hiện tại: ${western.transits.map((t) => `${t.nameVi} tại ${t.signVi} ${t.formattedDegree}`).join(' | ')}`,
     ].join('\n');
   }, [baZi, lifePalace, mode, sampleTarot, tarotLinks, western.transits, ziWei]);
+
+  useRegisterReadingContext({
+    system: 'cross_system',
+    labelVi: mode === 'tuvi_bazi' ? 'Song Hệ · Tử Vi × Bát Tự' : 'Song Hệ · Tarot × Transit',
+    labelEn: mode === 'tuvi_bazi' ? 'Cross-System · Zi Wei × BaZi' : 'Cross-System · Tarot × Transits',
+    school: mode,
+    deterministicSignature,
+    chartSummary,
+    entities:
+      mode === 'tuvi_bazi'
+        ? [baZi.dayMaster.element, ...baZi.usefulGod.dungThan]
+        : sampleTarot.map((d) => d.card.nameEn),
+    suggestedQuestionsVi:
+      mode === 'tuvi_bazi'
+        ? [
+            'Chỉ ra những điểm đồng quy nổi bật nhất giữa Lá số Tử Vi và Bát Tự của tôi',
+            'Những khác biệt thú vị giữa hai hệ thống và cách hiểu bổ trợ cho nhau',
+          ]
+        : [
+            'Tổng hợp thông điệp giao thoa giữa 3 lá Tarot và các hành tinh Transit hiện tại',
+            'Chủ đề lớn nào đang mở ra trong tháng này theo cả Tarot và Chiêm tinh?',
+          ],
+    suggestedQuestionsEn:
+      mode === 'tuvi_bazi'
+        ? [
+            'Highlight the strongest convergence points between my Zi Wei and BaZi charts',
+            'Where do the two systems complement or nuance each other?',
+          ]
+        : [
+            'Synthesize the overlap between these 3 Tarot cards and current Live Transits',
+            'What core theme stands out over the next few weeks?',
+          ],
+  });
 
   const applyCandidateTime = (repTime: string, branchName: string) => {
     setActiveProfile({
@@ -254,39 +288,31 @@ export function CrossSystemView() {
           </div>
         )}
 
-        <AiReadingPanel
-          system="cross_system"
-          school={mode}
-          deterministicSignature={deterministicSignature}
-          chartSummary={chartSummary}
-          entities={
-            mode === 'tuvi_bazi'
-              ? [baZi.dayMaster.element, ...baZi.usefulGod.dungThan]
-              : sampleTarot.map((d) => d.card.nameEn)
-          }
-          suggestedQuestionsVi={
-            mode === 'tuvi_bazi'
-              ? [
-                  'Chỉ ra những điểm đồng quy nổi bật nhất giữa Lá số Tử Vi và Bát Tự của tôi',
-                  'Những khác biệt thú vị giữa hai hệ thống và cách hiểu bổ trợ cho nhau',
-                ]
-              : [
-                  'Tổng hợp thông điệp giao thoa giữa 3 lá Tarot và các hành tinh Transit hiện tại',
-                  'Chủ đề lớn nào đang mở ra trong tháng này theo cả Tarot và Chiêm tinh?',
-                ]
-          }
-          suggestedQuestionsEn={
-            mode === 'tuvi_bazi'
-              ? [
-                  'Highlight the strongest convergence points between my Zi Wei and BaZi charts',
-                  'Where do the two systems complement or nuance each other?',
-                ]
-              : [
-                  'Synthesize the overlap between these 3 Tarot cards and current Live Transits',
-                  'What core theme stands out over the next few weeks?',
-                ]
-          }
-        />
+        <div className="rounded-lg border border-hairline bg-surface p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <p className="text-sm font-heading font-semibold text-ink inline-flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-accent" />
+              <span>
+                {lang === 'vi'
+                  ? 'Đối chiếu song hệ cùng Trợ lý Minh Kính'
+                  : 'Synthesize Both Systems with Minh Kính Assistant'}
+              </span>
+            </p>
+            <p className="text-xs text-muted">
+              {lang === 'vi'
+                ? 'Mở Trợ lý bên phải để tổng hợp điểm hội tụ giữa hai hệ thống đang so sánh.'
+                : 'Open the sidepanel to explore convergence points between the two active systems.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => askAssistant(undefined, 'cross_system')}
+            className="px-4 py-2 text-xs font-medium rounded-md bg-accent text-accent-ink hover:opacity-90 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>{lang === 'vi' ? 'Mở Trợ lý Minh Kính' : 'Open Assistant'}</span>
+          </button>
+        </div>
       </section>
 
       <section

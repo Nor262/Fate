@@ -1,35 +1,36 @@
 'use client';
 
 import React from 'react';
-import type { ZiWeiPalace } from '../../engines/types.ts';
+import type { ZiWeiMutagen, ZiWeiPalace } from '../../engines/types.ts';
 
 interface ZiWeiSvgOverlayProps {
   palaces: ZiWeiPalace[];
   selectedBranch: number;
   showFlyingLines: boolean;
+  activeTransform?: ZiWeiMutagen | null;
 }
 
 const MUTAGEN_STROKE: Record<string, string> = {
-  'Hóa Lộc': '#2E8B57',
-  'Hóa Quyền': '#C44D29',
-  'Hóa Khoa': '#2B6CB0',
-  'Hóa Kỵ': '#B91C1C',
+  'Hóa Lộc': '#2D6A56',
+  'Hóa Quyền': '#9A6324',
+  'Hóa Khoa': '#2E5D8A',
+  'Hóa Kỵ': '#9A3A3A',
 };
 
 function anchorForPalace(p: ZiWeiPalace): { x: number; y: number } {
   // Normalized 1000 x 1000 coordinate system over the locked 4x4 grid.
-  // Anchors sit slightly toward the inner border of each cell so arrows enter the center court cleanly.
-  const cx = (p.gridCol + 0.5) * 250;
-  const cy = (p.gridRow + 0.5) * 250;
-  const dx = cx === 500 ? 0 : cx < 500 ? 70 : -70;
-  const dy = cy === 500 ? 0 : cy < 500 ? 70 : -70;
-  return { x: cx + dx, y: cy + dy };
+  // Center 2x2 courtyard spans x: [250, 750], y: [250, 750].
+  // Anchor strictly on the inner border edges of the 12 palaces so rays never stab into star labels.
+  const x = p.gridCol === 0 ? 250 : p.gridCol === 3 ? 750 : (p.gridCol + 0.5) * 250;
+  const y = p.gridRow === 0 ? 250 : p.gridRow === 3 ? 750 : (p.gridRow + 0.5) * 250;
+  return { x, y };
 }
 
 export function ZiWeiSvgOverlay({
   palaces,
   selectedBranch,
   showFlyingLines,
+  activeTransform = null,
 }: ZiWeiSvgOverlayProps) {
   const origin = palaces.find((p) => p.branchIndex === selectedBranch);
   if (!origin) return null;
@@ -51,69 +52,78 @@ export function ZiWeiSvgOverlay({
       viewBox="0 0 1000 1000"
       preserveAspectRatio="none"
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 w-full h-full z-10"
+      className="pointer-events-none absolute inset-0 w-full h-full z-0"
     >
       <defs>
         {Object.entries(MUTAGEN_STROKE).map(([key, color]) => (
           <marker
             key={key}
             id={`ziwei-arrow-${key.replace(/\s+/g, '-')}`}
-            markerWidth="8"
-            markerHeight="8"
-            refX="6"
+            markerWidth="7"
+            markerHeight="7"
+            refX="5.5"
             refY="3.5"
             orient="auto"
           >
-            <polygon points="0 0, 7 3.5, 0 7" fill={color} />
+            <polygon points="0 0, 6.5 3.5, 0 7" fill={color} />
           </marker>
         ))}
       </defs>
 
-      {/* Tam Phương triangle */}
+      {/* Tam Phương triangle — thin dashed, subtle */}
       {triAPt && triBPt && (
         <polygon
           points={`${p0.x},${p0.y} ${triAPt.x},${triAPt.y} ${triBPt.x},${triBPt.y}`}
-          fill="var(--accent-primary)"
-          fillOpacity="0.045"
+          fill="var(--accent)"
+          fillOpacity="0.025"
           stroke="var(--accent-secondary)"
-          strokeWidth="2.2"
-          strokeDasharray="8 6"
-          opacity="0.65"
+          strokeWidth="1.4"
+          strokeDasharray="6 5"
+          opacity="0.32"
         />
       )}
 
-      {/* Tứ Chính opposition line */}
+      {/* Tứ Chính opposition line — thin dashed, subtle */}
       {oppPt && (
         <line
           x1={p0.x}
           y1={p0.y}
           x2={oppPt.x}
           y2={oppPt.y}
-          stroke="var(--accent-primary)"
-          strokeWidth="2.4"
-          strokeDasharray="10 6"
-          opacity="0.72"
+          stroke="var(--accent)"
+          strokeWidth="1.4"
+          strokeDasharray="6 5"
+          opacity="0.32"
         />
       )}
 
-      {/* Flying Star (Phi Hóa Tứ Hóa) curved trajectories */}
+      {/* Flying Star (Phi Hóa Tứ Hóa) curved Bézier rays */}
       {showFlyingLines &&
         origin.flyingMutagens.map((fm, idx) => {
           const target = byBranch.get(fm.targetBranchIndex);
           if (!target) return null;
           const color = MUTAGEN_STROKE[fm.mutagen] ?? '#B91C1C';
+          const isHighlighted = activeTransform === fm.mutagen;
+          const isDimmed = activeTransform !== null && !isHighlighted;
+          const strokeOpacity = isHighlighted ? 1 : isDimmed ? 0.14 : 0.45;
+          const strokeWidth = isHighlighted ? 2.2 : 1.3;
+
           if (fm.isSelfMutagen) {
             return (
               <circle
                 key={`${fm.mutagen}-${idx}`}
                 cx={p0.x}
                 cy={p0.y}
-                r={14 + idx * 5}
+                r={12 + idx * 4}
                 fill="none"
                 stroke={color}
-                strokeWidth="2.5"
+                strokeWidth={strokeWidth}
                 strokeDasharray="4 3"
-                opacity="0.88"
+                opacity={strokeOpacity}
+                style={{
+                  transition: 'opacity 180ms ease, stroke-width 180ms ease',
+                  filter: isHighlighted ? `drop-shadow(0 0 4px ${color})` : undefined,
+                }}
               />
             );
           }
@@ -127,14 +137,18 @@ export function ZiWeiSvgOverlay({
               d={`M ${p0.x} ${p0.y} Q ${midX} ${midY} ${pt.x} ${pt.y}`}
               fill="none"
               stroke={color}
-              strokeWidth="2.6"
-              opacity="0.88"
+              strokeWidth={strokeWidth}
+              opacity={strokeOpacity}
               markerEnd={`url(#ziwei-arrow-${fm.mutagen.replace(/\s+/g, '-')})`}
+              style={{
+                transition: 'opacity 180ms ease, stroke-width 180ms ease',
+                filter: isHighlighted ? `drop-shadow(0 0 4px ${color})` : undefined,
+              }}
             />
           );
         })}
 
-      <circle cx={p0.x} cy={p0.y} r="7" fill="var(--accent-primary)" opacity="0.85" />
+      <circle cx={p0.x} cy={p0.y} r="5.5" fill="var(--accent)" opacity="0.7" />
     </svg>
   );
 }

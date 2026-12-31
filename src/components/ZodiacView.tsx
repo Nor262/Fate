@@ -3,7 +3,8 @@
 import React, { useMemo, useState } from 'react';
 import { Compass, HeartHandshake, Sparkles } from 'lucide-react';
 import { useAppContext } from './AppContext.tsx';
-import { AiReadingPanel } from './AiReadingPanel.tsx';
+import { useAssistant, useRegisterReadingContext } from './AssistantContext.tsx';
+import { SelectField } from './ui/SelectField.tsx';
 import { ZodiacEmblemSvg } from './zodiac/ZodiacEmblemSvg.tsx';
 import { CompatibilityGauge } from './zodiac/CompatibilityGauge.tsx';
 import {
@@ -12,11 +13,10 @@ import {
   getZodiacSignFromBirthDate,
   ZODIAC_PROFILES,
 } from '../engines/zodiac.ts';
-import { ZodiacEmblemSvg } from './zodiac/ZodiacEmblemSvg.tsx';
-import { CompatibilityGauge } from './zodiac/CompatibilityGauge.tsx';
 
 export function ZodiacView() {
   const { lang, activeProfile } = useAppContext();
+  const { askAssistant } = useAssistant();
 
   const profileSign = useMemo(
     () => getZodiacSignFromBirthDate(activeProfile.birthDate),
@@ -56,6 +56,26 @@ export function ZodiacView() {
     ].join('\n');
   }, [compat, guidance, sign]);
 
+  useRegisterReadingContext({
+    system: 'zodiac',
+    labelVi: `Hoàng Đạo · ${sign.nameVi}`,
+    labelEn: `Zodiac · ${sign.nameEn}`,
+    school: 'western_zodiac',
+    deterministicSignature,
+    chartSummary,
+    entities: [sign.nameEn, sign.nameVi, compat.signB.nameEn],
+    suggestedQuestionsVi: [
+      `Phân tích chiều sâu tâm lý của cung ${sign.nameVi} trong giai đoạn hiện tại`,
+      `Cách giao tiếp hài hòa giữa ${compat.signA.nameVi} và ${compat.signB.nameVi}`,
+      `Lời khuyên phát huy nguyên tố ${sign.elementVi} trong công việc`,
+    ],
+    suggestedQuestionsEn: [
+      `Explore psychological strengths and blind spots of ${sign.nameEn}`,
+      `How ${compat.signA.nameEn} and ${compat.signB.nameEn} can communicate best`,
+      `Practical ways to channel ${sign.elementEn} energy this week`,
+    ],
+  });
+
   return (
     <div className="space-y-8">
       <header className="pb-6 border-b border-hairline">
@@ -92,8 +112,8 @@ export function ZodiacView() {
                 }`}
               >
                 <ZodiacEmblemSvg
-                  signIndex={z.index}
-                  element={z.elementEn}
+                  signId={z.id}
+                  elementEn={z.elementEn}
                   size={34}
                   active={isSelected}
                 />
@@ -116,8 +136,8 @@ export function ZodiacView() {
           <div className="flex items-start justify-between gap-4 pb-4 border-b border-hairline">
             <div className="flex items-center gap-3.5">
               <ZodiacEmblemSvg
-                signIndex={sign.index}
-                element={sign.elementEn}
+                signId={sign.id}
+                elementEn={sign.elementEn}
                 size={48}
                 active
               />
@@ -196,41 +216,36 @@ export function ZodiacView() {
               <label htmlFor="compat-a" className="block text-xs text-muted mb-1">
                 {lang === 'vi' ? 'Cung thứ nhất' : 'First Sign'}
               </label>
-              <select
+              <SelectField
                 id="compat-a"
+                size="md"
                 value={sign.id}
-                onChange={(e) => setSelectedId(e.target.value)}
-                className="w-full px-3 py-2 text-sm rounded-md bg-bg border border-hairline text-ink"
-              >
-                {ZODIAC_PROFILES.map((z) => (
-                  <option key={z.id} value={z.id}>
-                    {lang === 'vi' ? z.nameVi : z.nameEn}
-                  </option>
-                ))}
-              </select>
+                onChange={setSelectedId}
+                options={ZODIAC_PROFILES.map((z) => ({
+                  value: z.id,
+                  label: lang === 'vi' ? z.nameVi : z.nameEn,
+                }))}
+              />
             </div>
             <div>
               <label htmlFor="compat-b" className="block text-xs text-muted mb-1">
                 {lang === 'vi' ? 'Cung thứ hai' : 'Second Sign'}
               </label>
-              <select
+              <SelectField
                 id="compat-b"
+                size="md"
                 value={partnerId}
-                onChange={(e) => setPartnerId(e.target.value)}
-                className="w-full px-3 py-2 text-sm rounded-md bg-bg border border-hairline text-ink"
-              >
-                {ZODIAC_PROFILES.map((z) => (
-                  <option key={z.id} value={z.id}>
-                    {lang === 'vi' ? z.nameVi : z.nameEn}
-                  </option>
-                ))}
-              </select>
+                onChange={setPartnerId}
+                options={ZODIAC_PROFILES.map((z) => ({
+                  value: z.id,
+                  label: lang === 'vi' ? z.nameVi : z.nameEn,
+                }))}
+              />
             </div>
           </div>
 
           <CompatibilityGauge
-            overallScore={compat.overallScore}
-            subScores={compat.subScores}
+            result={compat}
             lang={lang}
           />
 
@@ -256,23 +271,31 @@ export function ZodiacView() {
         </div>
       </section>
 
-      <AiReadingPanel
-        system="zodiac"
-        school="western_zodiac"
-        deterministicSignature={deterministicSignature}
-        chartSummary={chartSummary}
-        entities={[sign.nameEn, sign.nameVi, compat.signB.nameEn]}
-        suggestedQuestionsVi={[
-          `Phân tích chiều sâu tâm lý của cung ${sign.nameVi} trong giai đoạn hiện tại`,
-          `Cách giao tiếp hài hòa giữa ${compat.signA.nameVi} và ${compat.signB.nameVi}`,
-          `Lời khuyên phát huy nguyên tố ${sign.elementVi} trong công việc`,
-        ]}
-        suggestedQuestionsEn={[
-          `Explore psychological strengths and blind spots of ${sign.nameEn}`,
-          `How ${compat.signA.nameEn} and ${compat.signB.nameEn} can communicate best`,
-          `Practical ways to channel ${sign.elementEn} energy this week`,
-        ]}
-      />
+      <section className="rounded-lg border border-hairline bg-surface p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <p className="text-sm font-heading font-semibold text-ink inline-flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-accent" />
+            <span>
+              {lang === 'vi'
+                ? `Hỏi Trợ lý về cung ${sign.nameVi} & độ tương hợp`
+                : `Ask Assistant about ${sign.nameEn} & Compatibility`}
+            </span>
+          </p>
+          <p className="text-xs text-muted">
+            {lang === 'vi'
+              ? 'Mở Trợ lý Minh Kính bên phải để khám phá chiều sâu tâm lý và lời khuyên giao tiếp.'
+              : 'Open the sidepanel to explore psychological depth and communication cues.'}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => askAssistant(undefined, 'zodiac')}
+          className="px-4 py-2 text-xs font-medium rounded-md bg-accent text-accent-ink hover:opacity-90 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+        >
+          <Sparkles className="w-3.5 h-3.5" />
+          <span>{lang === 'vi' ? 'Mở Trợ lý Minh Kính' : 'Open Assistant'}</span>
+        </button>
+      </section>
     </div>
   );
 }

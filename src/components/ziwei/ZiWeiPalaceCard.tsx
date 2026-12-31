@@ -10,17 +10,19 @@ interface ZiWeiPalaceCardProps {
   isInSanFang: boolean;
   isActiveMajorLimit: boolean;
   isActiveAnnual: boolean;
+  isFlyingTarget?: boolean;
+  highlightedMutagen?: ZiWeiMutagen | null;
   showMajorMutagens: boolean;
   showAnnualMutagens: boolean;
   onSelect: (branchIndex: number) => void;
   onSelectMajorLimit: (branchIndex: number) => void;
 }
 
-const MUTAGEN_BADGE: Record<ZiWeiMutagen, { short: string; cls: string }> = {
-  'Hóa Lộc': { short: 'L', cls: 'bg-emerald-700 text-white' },
-  'Hóa Quyền': { short: 'Q', cls: 'bg-amber-700 text-white' },
-  'Hóa Khoa': { short: 'K', cls: 'bg-sky-700 text-white' },
-  'Hóa Kỵ': { short: 'Kỵ', cls: 'bg-rose-800 text-white' },
+const MUTAGEN_BADGE: Record<ZiWeiMutagen, { short: string; cls: string; ring: string }> = {
+  'Hóa Lộc': { short: 'L', cls: 'bg-[#2D6A56] text-white', ring: 'ring-2 ring-[#2D6A56] border-[#2D6A56]' },
+  'Hóa Quyền': { short: 'Q', cls: 'bg-[#9A6324] text-white', ring: 'ring-2 ring-[#9A6324] border-[#9A6324]' },
+  'Hóa Khoa': { short: 'K', cls: 'bg-[#2E5D8A] text-white', ring: 'ring-2 ring-[#2E5D8A] border-[#2E5D8A]' },
+  'Hóa Kỵ': { short: 'Kỵ', cls: 'bg-[#9A3A3A] text-white', ring: 'ring-2 ring-[#9A3A3A] border-[#9A3A3A]' },
 };
 
 export function ZiWeiPalaceCard({
@@ -30,6 +32,8 @@ export function ZiWeiPalaceCard({
   isInSanFang,
   isActiveMajorLimit,
   isActiveAnnual,
+  isFlyingTarget = false,
+  highlightedMutagen = null,
   showMajorMutagens,
   showAnnualMutagens,
   onSelect,
@@ -51,12 +55,14 @@ export function ZiWeiPalaceCard({
       }}
       tabIndex={0}
       aria-label={`${palace.palaceNameVi} (${palace.stemName} ${palace.branchName})`}
-      className={`relative flex flex-col justify-between p-2.5 min-h-[168px] border transition-colors cursor-pointer select-none focus:outline-none focus:ring-2 focus:ring-accent ${
-        isSelected
-          ? 'bg-surface-elevated border-accent ring-1 ring-accent z-20'
-          : isInSanFang
-            ? 'bg-surface border-accent-secondary/70'
-            : 'bg-bg border-hairline hover:bg-surface/70'
+      className={`relative z-10 flex flex-col justify-between p-2 min-h-[144px] border transition-all cursor-pointer select-none focus:outline-none focus:ring-2 focus:ring-accent ${
+        isFlyingTarget && highlightedMutagen
+          ? `bg-surface-elevated ${MUTAGEN_BADGE[highlightedMutagen].ring} z-20`
+          : isSelected
+            ? 'bg-surface border-ink/55 dark:border-accent ring-1 ring-ink/30 dark:ring-accent/70 shadow-xs z-20'
+            : isInSanFang
+              ? 'bg-[#F4F3EF] dark:bg-accent-secondary/[0.06] border-ink/18 dark:border-accent-secondary/50'
+              : 'bg-surface border-hairline hover:bg-surface-elevated/60'
       }`}
     >
       {/* Top row: Palace name + Stem-Branch */}
@@ -72,17 +78,17 @@ export function ZiWeiPalaceCard({
               </span>
             )}
             {palace.isBodyPalace && (
-              <span className="text-[9px] font-bold px-1 py-0.2 rounded bg-accent-secondary text-accent-ink">
+              <span className="text-[9px] font-bold px-1 py-0.2 rounded bg-ink/80 text-bg dark:bg-accent-secondary dark:text-accent-ink">
                 {lang === 'vi' ? 'THÂN' : 'BODY'}
               </span>
             )}
             {palace.isLaiNhanPalace && (
-              <span className="text-[9px] font-semibold px-1 py-0.2 rounded border border-accent text-accent">
+              <span className="text-[9px] font-semibold px-1 py-0.2 rounded border border-ink/20 bg-surface-elevated text-ink/80 dark:border-accent dark:bg-transparent dark:text-accent">
                 {lang === 'vi' ? 'Lai Nhân' : 'Lai Nhan'}
               </span>
             )}
             {isActiveAnnual && (
-              <span className="text-[9px] font-semibold px-1 py-0.2 rounded border border-sky-600/60 text-sky-700 dark:text-sky-300">
+              <span className="text-[9px] font-semibold px-1 py-0.2 rounded border border-[#2E5D8A]/35 bg-[#2E5D8A]/8 text-[#2E5D8A] dark:text-sky-300">
                 LN
               </span>
             )}
@@ -99,7 +105,7 @@ export function ZiWeiPalaceCard({
           <div className="space-y-0.5">
             {majors.map((star) => (
               <div key={star.nameVi} className="flex items-center justify-between gap-1 leading-tight">
-                <span className="font-heading text-[12.5px] font-bold text-accent truncate">
+                <span className="font-heading text-[12.5px] font-semibold text-ink dark:text-accent truncate">
                   {star.nameVi}
                   {star.brightness && (
                     <span className="ml-0.5 font-sans text-[9.5px] font-normal text-muted">
@@ -119,7 +125,7 @@ export function ZiWeiPalaceCard({
                   {showMajorMutagens && star.majorMutagen && (
                     <span
                       title={`Đại Hạn: ${star.majorMutagen}`}
-                      className="text-[8px] font-semibold px-0.5 rounded border border-amber-600/70 text-amber-700 dark:text-amber-300"
+                      className="text-[8px] font-semibold px-0.5 rounded border border-[#9A6324]/40 bg-[#9A6324]/8 text-[#8C581E] dark:text-amber-300"
                     >
                       Đ{MUTAGEN_BADGE[star.majorMutagen].short}
                     </span>
@@ -127,7 +133,7 @@ export function ZiWeiPalaceCard({
                   {showAnnualMutagens && star.annualMutagen && (
                     <span
                       title={`Lưu Niên: ${star.annualMutagen}`}
-                      className="text-[8px] font-semibold px-0.5 rounded border border-sky-600/70 text-sky-700 dark:text-sky-300"
+                      className="text-[8px] font-semibold px-0.5 rounded border border-[#2E5D8A]/40 bg-[#2E5D8A]/8 text-[#2E5D8A] dark:text-sky-300"
                     >
                       N{MUTAGEN_BADGE[star.annualMutagen].short}
                     </span>
@@ -148,7 +154,7 @@ export function ZiWeiPalaceCard({
               <div
                 key={s.nameVi}
                 className={`flex items-center gap-0.5 truncate ${
-                  s.category === 'auspicious' ? 'text-emerald-800 dark:text-emerald-300' : 'text-muted'
+                  s.category === 'auspicious' ? 'text-[#2D6A56] dark:text-emerald-300 font-medium' : 'text-muted'
                 }`}
               >
                 <span className="truncate">{s.nameVi}</span>
@@ -162,7 +168,7 @@ export function ZiWeiPalaceCard({
           </div>
           <div className="space-y-0.5 text-right">
             {malefics.slice(0, 4).map((s) => (
-              <div key={s.nameVi} className="truncate text-rose-700 dark:text-rose-300">
+              <div key={s.nameVi} className="truncate text-[#9A4242] dark:text-rose-300">
                 {s.nameVi}
               </div>
             ))}
@@ -181,8 +187,8 @@ export function ZiWeiPalaceCard({
           title={lang === 'vi' ? 'Kích hoạt Tứ Hóa Đại Hạn tại cung này' : 'Activate Major Limit Si Hua'}
           className={`font-data tabular-nums px-1.5 py-0.5 rounded cursor-pointer transition-colors ${
             isActiveMajorLimit
-              ? 'bg-accent text-accent-ink font-semibold'
-              : 'text-muted hover:text-ink hover:bg-surface'
+              ? 'bg-ink text-bg dark:bg-accent dark:text-accent-ink font-semibold'
+              : 'text-muted hover:text-ink hover:bg-surface-elevated'
           }`}
         >
           {palace.majorLimitStart}–{palace.majorLimitEnd}
@@ -192,16 +198,16 @@ export function ZiWeiPalaceCard({
           {palace.selfMutagenType && (
             <span
               title={lang === 'vi' ? `Tự Hóa: ${palace.selfMutagenType}` : `Self-Mutagen: ${palace.selfMutagenType}`}
-              className="text-[8.5px] font-bold px-1 rounded border border-accent/60 text-accent"
+              className="text-[8.5px] font-bold px-1 rounded border border-ink/20 bg-surface-elevated text-ink/75 dark:border-accent/60 dark:bg-transparent dark:text-accent"
             >
               ↑{MUTAGEN_BADGE[palace.selfMutagenType].short}
             </span>
           )}
           {palace.hasTuan && (
-            <span className="text-[8.5px] font-bold px-1 rounded bg-ink text-bg">Tuần</span>
+            <span className="text-[8.5px] font-semibold px-1 rounded bg-ink/10 text-ink/85 dark:bg-ink dark:text-bg">Tuần</span>
           )}
           {palace.hasTriet && (
-            <span className="text-[8.5px] font-bold px-1 rounded bg-ink text-bg">Triệt</span>
+            <span className="text-[8.5px] font-semibold px-1 rounded bg-ink/10 text-ink/85 dark:bg-ink dark:text-bg">Triệt</span>
           )}
         </div>
       </div>

@@ -21,6 +21,14 @@ const CreateKnowledgeSchema = z.object({
 });
 
 export async function GET(req: NextRequest) {
+  const user = await requireAuthenticatedUser(req);
+  if (!user) {
+    return Response.json({ error: 'Authentication required.' }, { status: 401 });
+  }
+  if (user.role !== 'admin') {
+    return Response.json({ error: 'Admin privileges required.' }, { status: 403 });
+  }
+
   await ensureKnowledgeSeeded();
   const systemFilter = req.nextUrl.searchParams.get('system');
 
@@ -97,7 +105,10 @@ export async function POST(req: NextRequest) {
     return Response.json({ error: 'Invalid request origin.' }, { status: 403 });
   }
   const user = await requireAuthenticatedUser(req);
-  if (!user || user.role !== 'admin') {
+  if (!user) {
+    return Response.json({ error: 'Authentication required.' }, { status: 401 });
+  }
+  if (user.role !== 'admin') {
     return Response.json({ error: 'Admin privileges required.' }, { status: 403 });
   }
 
@@ -127,7 +138,10 @@ export async function DELETE(req: NextRequest) {
     return Response.json({ error: 'Invalid request origin.' }, { status: 403 });
   }
   const user = await requireAuthenticatedUser(req);
-  if (!user || user.role !== 'admin') {
+  if (!user) {
+    return Response.json({ error: 'Authentication required.' }, { status: 401 });
+  }
+  if (user.role !== 'admin') {
     return Response.json({ error: 'Admin privileges required.' }, { status: 403 });
   }
 

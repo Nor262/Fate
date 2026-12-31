@@ -1,27 +1,29 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+@custom-variant dark (&:where([data-theme="eastern-ink"], [data-theme="eastern-ink"] *, [data-theme="celestial-indigo"], [data-theme="celestial-indigo"] *, [data-theme="velvet-mystique"], [data-theme="velvet-mystique"] *));
+
 /* =========================================================================
    Minh Kính Dynamic Feature-Driven Theme Tokens (Zero-FOUC SSR + Tailwind v4)
    ========================================================================= */
 
 :root,
 [data-theme="eastern-paper"] {
-  --bg: #F7F3E9;
-  --surface: #EFE8D8;
-  --surface-elevated: #E6DEC8;
-  --ink: #1E1915;
-  --muted: #5A4E43;
-  --accent: #9E2A2B;
-  --accent-ink: #FDF9F3;
-  --accent-secondary: #7A5510;
-  --hairline: rgba(30, 25, 21, 0.14);
+  --bg: #F8F8F6;
+  --surface: #FFFFFF;
+  --surface-elevated: #F2F1EE;
+  --ink: #18181B;
+  --muted: #64625D;
+  --accent: #8C4A2F;
+  --accent-ink: #FFFFFF;
+  --accent-secondary: #7C6340;
+  --hairline: rgba(24, 24, 27, 0.09);
   --font-heading-active: var(--font-noto-serif), Georgia, serif;
-  --el-wood: #1B6B3A;
-  --el-fire: #B22222;
-  --el-earth: #8A5A12;
-  --el-metal: #4A5568;
-  --el-water: #1D4E89;
+  --el-wood: #2D6A56;
+  --el-fire: #9B3E3E;
+  --el-earth: #8A6530;
+  --el-metal: #4B5563;
+  --el-water: #2B547E;
 }
 
 [data-theme="eastern-ink"] {
@@ -42,6 +44,24 @@
   --el-water: #60A5FA;
 }
 
+[data-theme="celestial-light"] {
+  --bg: #F7F8FA;
+  --surface: #FFFFFF;
+  --surface-elevated: #EFF2F7;
+  --ink: #141824;
+  --muted: #5E667A;
+  --accent: #3B5284;
+  --accent-ink: #FFFFFF;
+  --accent-secondary: #8A6B32;
+  --hairline: rgba(20, 24, 36, 0.09);
+  --font-heading-active: var(--font-playfair), Georgia, serif;
+  --el-wood: #2D6A56;
+  --el-fire: #9B3E3E;
+  --el-earth: #8A6530;
+  --el-metal: #4B5563;
+  --el-water: #2B547E;
+}
+
 [data-theme="celestial-indigo"] {
   --bg: #0B1021;
   --surface: #141B34;
@@ -58,6 +78,24 @@
   --el-earth: #E5B95C;
   --el-metal: #CBD5E1;
   --el-water: #7DA8FF;
+}
+
+[data-theme="velvet-light"] {
+  --bg: #F9F8FA;
+  --surface: #FFFFFF;
+  --surface-elevated: #F2EFF5;
+  --ink: #1E1926;
+  --muted: #635B70;
+  --accent: #5C467A;
+  --accent-ink: #FFFFFF;
+  --accent-secondary: #8F6D34;
+  --hairline: rgba(30, 25, 38, 0.09);
+  --font-heading-active: var(--font-cormorant), Georgia, serif;
+  --el-wood: #2D6A56;
+  --el-fire: #9B3E3E;
+  --el-earth: #8A6530;
+  --el-metal: #4B5563;
+  --el-water: #2B547E;
 }
 
 [data-theme="velvet-mystique"] {
@@ -194,4 +232,154 @@ body {
 .reading-prose strong {
   color: var(--accent);
   font-weight: 600;
+}
+
+/* =========================================================================
+   Theme-Matched Slim Scrollbars & Utilities
+   ========================================================================= */
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--hairline) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--hairline);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--accent);
+}
+
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+/* =========================================================================
+   GPU-Accelerated Tarot Shuffle & Deal Animations
+   ========================================================================= */
+
+@keyframes tarot-riffle-left {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  28% {
+    transform: translate3d(-44px, -6px, 0) rotate(-7deg);
+  }
+  58% {
+    transform: translate3d(-12px, -2px, 0) rotate(-2deg);
+  }
+  80% {
+    transform: translate3d(-32px, -4px, 0) rotate(-5deg);
+  }
+}
+
+@keyframes tarot-riffle-right {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  28% {
+    transform: translate3d(44px, 6px, 0) rotate(7deg);
+  }
+  58% {
+    transform: translate3d(12px, 2px, 0) rotate(2deg);
+  }
+  80% {
+    transform: translate3d(32px, 4px, 0) rotate(5deg);
+  }
+}
+
+@keyframes tarot-gather-sheen {
+  0% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.1);
+  }
+}
+
+@keyframes tarot-fan-pulse {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+  45% {
+    transform: translate3d(0, -8px, 0) scale(0.94);
+    opacity: 0.85;
+  }
+}
+
+@keyframes tarot-deal-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -28px, 0) scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-tarot-riffle-left {
+  animation: tarot-riffle-left 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-tarot-riffle-right {
+  animation: tarot-riffle-right 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-tarot-gather-sheen {
+  animation: tarot-gather-sheen 0.9s ease-out both;
+}
+
+.animate-tarot-fan-pulse {
+  animation: tarot-fan-pulse 0.45s cubic-bezier(0.22, 1, 0.36, 1) 2;
+}
+
+.animate-tarot-deal-in {
+  animation: tarot-deal-in 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-tarot-riffle-left,
+  .animate-tarot-riffle-right,
+  .animate-tarot-gather-sheen,
+  .animate-tarot-fan-pulse,
+  .animate-tarot-deal-in {
+    animation: none !important;
+  }
+  .tarot-card-inner {
+    transition: none !important;
+  }
 }
